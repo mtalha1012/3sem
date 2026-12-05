@@ -1,0 +1,41 @@
+Wiring guide for majority_3
+
+Verified: yes
+Chips: 2, wires: 17, total wire length: 66 holes
+Cost: 240.60 PKR (chips 200.00, wires 40.60, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f5 and pin 14 in hole e5.
+  4. Chip 2: push a 7432 across the centre gap with the notch to the left, pin 1 in hole f13 and pin 14 in hole e13.
+  5. Power wire (VCC): from a5 to top plus rail 5.
+  6. Power wire (VCC): from a13 to top plus rail 13.
+  7. Power wire (GND): from j11 to bottom minus rail 11.
+  8. Power wire (GND): from a7 to top minus rail 7.
+  9. Power wire (GND): from a6 to top minus rail 6.
+ 10. Power wire (GND): from j19 to bottom minus rail 19.
+ 11. Power wire (GND): from a18 to top minus rail 18.
+ 12. Power wire (GND): from a17 to top minus rail 17.
+ 13. Power wire (GND): from a15 to top minus rail 15.
+ 14. Power wire (GND): from a14 to top minus rail 14.
+ 15. Signal wire (A): from g8 to d10, length 12.
+ 16. Signal wire (B): from g5 to d9, length 10.
+ 17. Signal wire (C): from h6 to h9, length 5.
+ 18. Signal wire (n3): from h7 to h13, length 8.
+ 19. Signal wire (n4): from h10 to h14, length 6.
+ 20. Signal wire (n5): from d11 to g16, length 9.
+ 21. Signal wire (n6): from h15 to h17, length 2.
+ 22. Switch A: plug its output lead into hole j8. Up gives 1 (5 V), down gives 0 (0 V).
+ 23. Switch B: plug its output lead into hole j5. Up gives 1 (5 V), down gives 0 (0 V).
+ 24. Switch C: plug its output lead into hole j6. Up gives 1 (5 V), down gives 0 (0 V).
+ 25. LED M: plug the long lead into hole j18 and the short lead through a 330 ohm resistor to a minus rail.
+ 26. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7408) slot 1: n3 = B AND C
+  chip 1 (7408) slot 2: n4 = A AND C
+  chip 1 (7408) slot 3: n5 = A AND B
+  chip 2 (7432) slot 1: n6 = n3 OR n4
+  chip 2 (7432) slot 2: M = n5 OR n6
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

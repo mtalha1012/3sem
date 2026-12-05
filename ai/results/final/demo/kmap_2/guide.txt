@@ -1,0 +1,56 @@
+Wiring guide for kmap_2
+
+Verified: yes
+Chips: 3, wires: 25, total wire length: 112 holes
+Cost: 361.20 PKR (chips 300.00, wires 61.20, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 2: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f7 and pin 14 in hole e7.
+  4. Chip 3: push a 7432 across the centre gap with the notch to the left, pin 1 in hole f15 and pin 14 in hole e15.
+  5. Chip 1: push a 7402 across the centre gap with the notch to the left, pin 1 in hole f23 and pin 14 in hole e23.
+  6. Power wire (VCC): from a23 to top plus rail 23.
+  7. Power wire (VCC): from a7 to top plus rail 7.
+  8. Power wire (VCC): from a15 to top plus rail 15.
+  9. Power wire (GND): from j29 to bottom minus rail 29.
+ 10. Power wire (GND): from a29 to top minus rail 29.
+ 11. Power wire (GND): from a28 to top minus rail 28.
+ 12. Power wire (GND): from j7 to bottom minus rail 7.
+ 13. Power wire (GND): from j8 to bottom minus rail 8.
+ 14. Power wire (GND): from j13 to bottom minus rail 13.
+ 15. Power wire (GND): from j21 to bottom minus rail 21.
+ 16. Power wire (GND): from a20 to top minus rail 20.
+ 17. Power wire (GND): from a19 to top minus rail 19.
+ 18. Signal wire (A): from c9 to c17, length 10.
+ 19. Signal wire (B): from h27 to h28, length 1.
+ 20. Signal wire (B): from g27 to d26, length 11.
+ 21. Signal wire (E): from c12 to c16, length 4.
+ 22. Signal wire (E): from g10 to d12, length 14.
+ 23. Signal wire (n10): from h12 to h18, length 8.
+ 24. Signal wire (n11): from d24 to g19, length 9.
+ 25. Signal wire (n12): from h16 to h20, length 6.
+ 26. Signal wire (n5): from c11 to c10, length 1.
+ 27. Signal wire (n6): from d13 to g15, length 6.
+ 28. Signal wire (n7): from c25 to c18, length 7.
+ 29. Signal wire (n8): from h25 to h26, length 1.
+ 30. Signal wire (n9): from h23 to h11, length 14.
+ 31. Switch A: plug its output lead into hole a9. Up gives 1 (5 V), down gives 0 (0 V).
+ 32. Switch B: plug its output lead into hole j28. Up gives 1 (5 V), down gives 0 (0 V).
+ 33. Switch C: plug its output lead into hole a8. Up gives 1 (5 V), down gives 0 (0 V).
+ 34. Switch D: plug its output lead into hole j24. Up gives 1 (5 V), down gives 0 (0 V).
+ 35. Switch E: plug its output lead into hole j10. Up gives 1 (5 V), down gives 0 (0 V).
+ 36. LED F: plug the long lead into hole j17 and the short lead through a 330 ohm resistor to a minus rail.
+ 37. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7402) slot 1: n9 = D NOR n8
+  chip 1 (7402) slot 2 (used as NOT): n8 = NOT B
+  chip 1 (7402) slot 4: n11 = B NOR n7
+  chip 2 (7408) slot 2: n10 = E AND n9
+  chip 2 (7408) slot 3: n6 = E AND n5
+  chip 2 (7408) slot 4: n5 = A AND C
+  chip 3 (7432) slot 1: F = n6 OR n12
+  chip 3 (7432) slot 2: n12 = n10 OR n11
+  chip 3 (7432) slot 4: n7 = A OR E
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

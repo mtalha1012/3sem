@@ -1,0 +1,29 @@
+Wiring guide for mux_2to1
+
+Verified: yes
+Chips: 1, wires: 7, total wire length: 31 holes
+Cost: 117.10 PKR (chips 100.00, wires 17.10, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7400 across the centre gap with the notch to the left, pin 1 in hole f5 and pin 14 in hole e5.
+  4. Power wire (VCC): from a5 to top plus rail 5.
+  5. Power wire (GND): from j11 to bottom minus rail 11.
+  6. Signal wire (A): from h6 to h8, length 4.
+  7. Signal wire (S): from g5 to d7, length 8.
+  8. Signal wire (n3): from h7 to h9, length 4.
+  9. Signal wire (n4): from c10 to c8, length 2.
+ 10. Signal wire (n5): from g10 to d9, length 9.
+ 11. Switch S: plug its output lead into hole a7. Up gives 1 (5 V), down gives 0 (0 V).
+ 12. Switch A: plug its output lead into hole j8. Up gives 1 (5 V), down gives 0 (0 V).
+ 13. Switch B: plug its output lead into hole a6. Up gives 1 (5 V), down gives 0 (0 V).
+ 14. LED Y: plug the long lead into hole a11 and the short lead through a 330 ohm resistor to a minus rail.
+ 15. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7400) slot 1: n3 = S NAND A
+  chip 1 (7400) slot 2: n5 = A NAND n3
+  chip 1 (7400) slot 3: Y = n4 NAND n5
+  chip 1 (7400) slot 4: n4 = S NAND B
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

@@ -147,7 +147,7 @@ def plot_wire_convergence(history, rows, out):
     ax.text(0, 1.01, "Wire cost is the total cost minus the chips, straight wire lengths as used by the search",
             transform=ax.transAxes, color=INK_SOFT, fontsize=8, va="bottom")
     ax.set_xlim(0, longest * 1.18)
-    ax.legend(frameon=False, fontsize=9, labelcolor=INK, loc="lower left")
+    ax.legend(frameon=False, fontsize=9, labelcolor=INK, loc="upper right")
     fig.tight_layout()
     fig.savefig(out / "wire_convergence.png")
     plt.close(fig)
@@ -214,11 +214,11 @@ def search_table(rows, out):
 def baseline_table(rows, out):
     chips = mean_by([r for r in rows if r["group"] == "baseline"], "chips")
     totals = mean_by([r for r in rows if r["group"] == "baseline"], "price_total")
-    lines = ["| Circuit | Canonical chips | SOP chips | Best chips | SOP total PKR | Best total PKR |",
-             "|---|---|---|---|---|---|"]
+    lines = ["| Circuit | Canonical chips | SOP chips | Formula chips | Best chips | SOP total PKR | Best total PKR |",
+             "|---|---|---|---|---|---|---|"]
     for name in TEN:
         cells = []
-        for method in ("canonical", "sop", "best"):
+        for method in ("canonical", "sop", "formula", "best"):
             value = chips.get((name, method))
             cells.append("" if value is None else f"{value:g}")
         sop_total = totals.get((name, "sop"))

@@ -86,10 +86,10 @@ These are places where the plan left a choice open, or where following it litera
 5. **The CGP genome is twice the seed size plus 4 nodes, and time limits the run.** With the plan's `+4` nodes and 20,000 generations, CGP never got the full adder below 4 chips, because nearly every active mutation broke correctness. With room for neutral drift and 300,000 generations (about 16 s), seeds 1, 2 and 5 reach 2 chips, seed 4 reaches 3 and seed 3 reaches 4. That is a 3-in-5 success rate. Seed 1 gets there by generation 161,300.
 6. **Wire length is the sum of hole distances along the path**, so the centre gap counts 2 in both the routed and the straight-wire case.
 7. **Improvement is kept only if it is also cheaper with routed wires.** The search scores straight wires, and a placement that is shorter in a straight line can be longer once routed.
-8. **When nothing fits on the board yet, CGP gets most of the remaining time.** The comparator needs this: CGP has to shrink it from 8 chips to 6 or fewer before anything can be placed.
+8. **When nothing fits on the board yet, CGP gets most of the remaining time.** This is the fallback for a circuit whose SOP does not fit and that has no formula, given as minterms only. CGP then has to shrink it to 6 or 7 chips before anything can be placed.
 9. **Verification also checks that no hole holds two things and no strip holds more than 5.**
-11. **The formula as written is a candidate too.** When an output is given as `expr`, the expression is also built gate for gate (repeated parts shared, constants folded). The comparator's file factors it with XOR, so its formula circuit needs 5 chips where the SOP needs 8. In the first full experiment run, before this existed, the whole-build search failed to fit the comparator on 2 of 5 seeds under load, and on 5 of 5 without gate morphing. Use `--gates formula` to build it on its own.
-10. **A comment-rule test (`tests/test_style.py`)** enforces the CLAUDE.md comment rules on every Python and data file in `ai/`.
+10. **The formula as written is a candidate too.** When an output is given as `expr`, the expression is also built gate for gate (repeated parts shared, constants folded). The comparator's file factors it with XOR, so its formula circuit needs 5 chips where the SOP needs 8. In the first full experiment run, before this existed, the whole-build search failed to fit the comparator on 2 of 5 seeds under load, and on 5 of 5 without gate morphing. Use `--gates formula` to build it on its own.
+11. **A comment-rule test (`tests/test_style.py`)** enforces the CLAUDE.md comment rules on every Python and data file in `ai/`.
 
 ## Still to do by people
 

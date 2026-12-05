@@ -1,0 +1,60 @@
+Wiring guide for comparator_2bit
+
+Verified: yes
+Chips: 3, wires: 26, total wire length: 179 holes
+Cost: 369.90 PKR (chips 300.00, wires 69.90, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7402 across the centre gap with the notch to the left, pin 1 in hole f6 and pin 14 in hole e6.
+  4. Chip 2: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f14 and pin 14 in hole e14.
+  5. Chip 3: push a 7486 across the centre gap with the notch to the left, pin 1 in hole f22 and pin 14 in hole e22.
+  6. Power wire (VCC): from a6 to top plus rail 6.
+  7. Power wire (VCC): from a14 to top plus rail 14.
+  8. Power wire (VCC): from a22 to top plus rail 22.
+  9. Power wire (GND): from j12 to bottom minus rail 12.
+ 10. Power wire (GND): from j20 to bottom minus rail 20.
+ 11. Power wire (GND): from j28 to bottom minus rail 28.
+ 12. Power wire (GND): from a27 to top minus rail 27.
+ 13. Power wire (GND): from a26 to top minus rail 26.
+ 14. Signal wire (A0): from g7 to d16, length 19.
+ 15. Signal wire (A1): from c19 to c24, length 7.
+ 16. Signal wire (B0): from h10 to h14, length 4.
+ 17. Signal wire (B1): from g17 to d23, length 14.
+ 18. Signal wire (LT): from h24 to h26, length 2.
+ 19. Signal wire (n10): from c9 to c8, length 1.
+ 20. Signal wire (n10): from b10 to b9, length 1.
+ 21. Signal wire (n10): from d10 to g25, length 23.
+ 22. Signal wire (n12): from h16 to h23, length 9.
+ 23. Signal wire (n4): from g18 to d18, length 4.
+ 24. Signal wire (n4): from c18 to c25, length 9.
+ 25. Signal wire (n4): from h8 to h18, length 12.
+ 26. Signal wire (n5): from c12 to c20, length 10.
+ 27. Signal wire (n6): from h19 to h22, length 3.
+ 28. Signal wire (n6): from g11 to g19, length 14.
+ 29. Signal wire (n7): from h6 to h15, length 11.
+ 30. Signal wire (n8): from g9 to d15, length 14.
+ 31. Signal wire (n9): from c11 to c17, length 8.
+ 32. Switch A1: plug its output lead into hole a19. Up gives 1 (5 V), down gives 0 (0 V).
+ 33. Switch A0: plug its output lead into hole j7. Up gives 1 (5 V), down gives 0 (0 V).
+ 34. Switch B1: plug its output lead into hole a23. Up gives 1 (5 V), down gives 0 (0 V).
+ 35. Switch B0: plug its output lead into hole j10. Up gives 1 (5 V), down gives 0 (0 V).
+ 36. LED GT: plug the long lead into hole a7 and the short lead through a 330 ohm resistor to a minus rail.
+ 37. LED EQ: plug the long lead into hole j27 and the short lead through a 330 ohm resistor to a minus rail.
+ 38. LED LT: plug the long lead into hole j24 and the short lead through a 330 ohm resistor to a minus rail.
+ 39. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7402) slot 1: n7 = A0 NOR n4
+  chip 1 (7402) slot 2: n8 = B0 NOR n6
+  chip 1 (7402) slot 3: n10 = n5 NOR n9
+  chip 1 (7402) slot 4 (used as NOT): GT = NOT n10
+  chip 2 (7408) slot 1: n12 = B0 AND n7
+  chip 2 (7408) slot 2: n6 = B1 AND n4
+  chip 2 (7408) slot 3: n5 = A1 AND n4
+  chip 2 (7408) slot 4: n9 = A0 AND n8
+  chip 3 (7486) slot 1: LT = n6 XOR n12
+  chip 3 (7486) slot 2: EQ = n10 XOR LT
+  chip 3 (7486) slot 4: n4 = A1 XOR B1
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

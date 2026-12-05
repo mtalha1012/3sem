@@ -49,7 +49,7 @@ Verification never looks at the logic circuit. It joins the strips that wires co
 Kahn's topological sort orders the gates (a loop is an error). Every input row is then simulated at once with bit masks, and each LED is compared with the specification, ignoring don't-care rows.
 
 ### 2.6 Whole-build search (branch and bound)
-The smallest expression is often not the cheapest board. `solve` collects the SOP circuit, up to three A* circuits (40% of the time) and a CGP circuit evolved from the best of those (30%). It sorts them by chip cost and builds each one in turn, skipping a candidate as soon as its chips alone cost at least the best full build so far. When no candidate fits on the board yet, CGP gets most of the remaining time.
+The smallest expression is often not the cheapest board. `solve` collects the SOP circuit, the formula exactly as written in the file (with repeated parts shared), up to three A* circuits (40% of the time) and a CGP circuit evolved from the best of those (30%). It sorts them by chip cost and builds each one in turn, skipping a candidate as soon as its chips alone cost at least the best full build so far. When no candidate fits on the board yet, CGP gets most of the remaining time.
 
 ## 3. The three ideas from the proposal
 
@@ -59,7 +59,76 @@ The smallest expression is often not the cheapest board. `solve` collects the SO
 
 ## 4. Evaluation
 
-**TODO:** fill in from `ai/results/final/` after the final run (see the section that follows this draft).
+**Setup.** `python experiments/run_all.py --seeds 5 --time 30 --iters 1000 --jobs 8` ran 550 runs on Talha's laptop: seeds 0-4 for the random methods, 30 s per search, 8 runs in parallel. Deterministic methods ran once. The raw data, charts and tables are in `ai/results/final/`. Chip prices are the 100 PKR placeholder, so differences in chip cost are differences in chip count.
+
+### 4.1 Optimized builds against the plain AND-OR-NOT baseline
+(`chips_per_circuit.png`, `baseline_table.md`)
+
+| Circuit | Canonical | SOP | Formula | **Best** | SOP total | **Best total** |
+|---|---|---|---|---|---|---|
+| half_adder | 3 | 3 | 2 | **2** | 363.10 | **239.80** |
+| full_adder | 6 | 6 | 5 | **2** | 751.70 | **240.90** |
+| half_subtractor | 3 | 3 | 2 | **2** | 360.50 | **239.60** |
+| comparator_2bit | 12 (does not fit) | 8 (does not fit) | 5 | **3** | does not fit | **367.56** |
+| decoder_2to4 | 2 | 2 | 2 | **2** | 240.60 | **239.52** |
+| mux_2to1 | 4 | 3 | 3 | **1** | 356.60 | **116.94** |
+| majority_3 | 4 | 2 | 2 | **2** | 240.60 | **240.30** |
+| parity_even_4 | 8 (does not fit) | 8 (does not fit) | 1 | **1** | does not fit | **113.70** |
+| kmap_1 | 6 | 3 | 3 | **1** | 354.00 | **116.60** |
+| kmap_2 | 13 (does not fit) | 4 | 4 | **3** | 483.30 | **362.82** |
+
+- The whole-build search verified all 10 circuits on all 5 seeds. For 8 circuits its chip count is **proven lowest** on every seed. The comparator and kmap 2 results are the best found in the time limit.
+- On the 8 circuits where the SOP build fits, total chips fall from 26 to 15 and total cost from 3150.40 to 1796.48 PKR (43% less). The full adder drops from 6 chips to 2, and 4-bit parity from 8 to 1.
+- The minimized SOP for the comparator and parity, and the canonical circuit for kmap 2, need more chips than one board holds. Minimizing the expression alone does not even give a buildable circuit.
+
+### 4.2 Choosing gates: A* against UCS and greedy, and CGP
+(`search_table.md`, `cgp_convergence.png`)
+
+| Circuit | A* nodes, seconds | UCS nodes, seconds | Greedy result |
+|---|---|---|---|
+| full_adder | 790, 0.67 s, 2 chips proven | 43,136 in 31 s, none found | 3 chips |
+| majority_3 | 663, 0.36 s, proven | 42,112, 30 s, proven | 2 chips |
+| kmap_1 | 148, 0.05 s, proven | 5,042, 4.7 s, proven | 1 chip |
+| mux_2to1 | 139, 0.05 s, 1 chip proven | 656, 0.32 s | 2 chips |
+| decoder_2to4 | 185, 0.13 s, proven | 2,408, 0.78 s | 3 chips |
+
+- A* proves the lowest chip count for 8 of the 10 circuits in under one second each, expanding 5 to 64 times fewer nodes than UCS on the circuits UCS finishes. The dangling-gate heuristic is what makes this possible.
+- UCS finds the same answers on small circuits, but runs out of time on the full adder.
+- Greedy is fast but often wrong (3 chips for the decoder and the full adder), and it finds nothing for parity or the comparator. Its "wrong rows" guide points away from XOR chains.
+- Neither tree search finishes on the comparator or kmap 2 in 30 s. That is the job of CGP.
+- **CGP from the SOP circuit** (30 s, 5 seeds):
+  - Full adder: 2 chips on 3 seeds, 3 on one and 4 on one.
+  - kmap 2: 3 chips on all 5 seeds, which beats both SOP and A*.
+  - Comparator: 4 to 6 chips.
+  - Parity: stays at 8 chips on every seed. Its SOP contains no XOR, and CGP never assembles the 3-XOR chain from scratch.
+
+  In the whole-build search, CGP starts from the best circuit so far. That is how the comparator reaches 3 chips: from the 5-chip formula circuit.
+
+### 4.3 Hill climbing against simulated annealing and tabu search
+(`wire_convergence.png`)
+
+Starting from the same SOP placement for each circuit (8 circuits, 5 seeds, 1000 steps), the best straight-wire cost fell by **1.0% with hill climbing, 1.1% with simulated annealing and 2.1% with tabu search**.
+
+- Hill climbing reaches a local optimum within about 10 steps and stops.
+- Simulated annealing improves slowly. Its starting temperature (10% of the total cost, as planned) is far above the size of a wire move, because chips dominate the total. So it spends most of its steps wandering.
+- Tabu search keeps moving out of local optima and does best.
+
+The gains are small because the chips decide most of the cost and the placer already orders chips well.
+
+### 4.4 Gate morphing and strip-aware placement
+(`ablation.png`)
+
+- **Strip-aware placement** saves 15 to 34 PKR on every circuit, because each switch and LED that plugs into a chip pin's strip removes a wire. For the full adder, wires go from 22 to 17.
+- **Gate morphing** matters where a NOT would otherwise need a 7404:
+  - kmap 2 needs 4 chips instead of 3 without it (+118 PKR on average).
+  - The comparator needs 4 chips on one seed (+22 PKR on average).
+  - Elsewhere the best circuit has no NOT gates left over, so there is no difference. One small negative difference, kmap 1 at -2 PKR, comes from search noise between runs.
+- With both turned off, costs add up, up to +141 PKR for kmap 2.
+
+### 4.5 Cost under uncertainty
+(`uncertainty_table.md`)
+
+On all 50 runs, expected-cost mode chose the same chip bill and the same number of wires as price mode. Under our assumed probabilities (2% per chip, 1% per wire, 50 PKR per repair), risk grows with the number of chips and wires, which price mode already minimizes. So the two objectives agree on these circuits. A case where they disagree would need, for example, a cheap but unreliable chip type. **These probabilities are our own assumptions.**
 
 ## 5. Physical builds
 
