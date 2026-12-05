@@ -118,12 +118,16 @@ def count_kinds(gates: list[Gate]) -> dict[str, int]:
 
 # The cheapest set of chips that holds these gates, as part number to count
 def chip_bill(gates: list[Gate], cat: Catalog, morph: bool = True) -> dict[str, int]:
-    counts = count_kinds(gates)
+    return bill_from_counts(count_kinds(gates), cat, morph)
+
+
+# The same bill worked out from how many gates of each kind there are
+def bill_from_counts(counts: dict[str, int], cat: Catalog, morph: bool = True) -> dict[str, int]:
     bill: dict[str, int] = {}
     spare = 0
     # Each two input chip holds four gates of one kind
     for kind, count in counts.items():
-        if kind == "NOT":
+        if kind == "NOT" or count == 0:
             continue
         chip = cat.by_kind(kind)
         chips = (count + 3) // 4
