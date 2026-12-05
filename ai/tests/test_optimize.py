@@ -20,11 +20,10 @@ def sop_total(s):
         return float("inf")
 
 
-# The comparator needs more time because genetic programming must shrink it to fit on the board
 @pytest.mark.parametrize("name", TEN)
 def test_best_verifies_and_never_worse_than_sop(name):
     s = load_spec(circuit_path(name))
-    b = solve(s, CAT, time_limit=30 if name == "comparator_2bit" else 8)
+    b = solve(s, CAT, time_limit=8)
     assert b.verified, b.problems
     assert b.cost.total <= sop_total(s) + 1e-9
 
@@ -38,3 +37,8 @@ def test_branch_and_bound_skips():
 def test_expected_mode_is_never_proven():
     b = solve(load_spec(circuit_path("half_adder")), CAT, time_limit=4, mode="expected")
     assert b.verified and not b.proven_cheapest and b.cost.risk > 0
+
+
+def test_comparator_fits_without_morphing():
+    b = solve(load_spec(circuit_path("comparator_2bit")), CAT, time_limit=4, morph=False)
+    assert b.verified and len(b.placement.chips) <= 6

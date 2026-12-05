@@ -8,7 +8,7 @@ from bbopt.build import build_circuit, placed_bill_text
 from bbopt.catalog import load_catalog
 from bbopt.cgp import HISTORY_STEP, cgp_optimize
 from bbopt.cost import cost
-from bbopt.minimize import canonical_circuit, sop_circuit
+from bbopt.minimize import canonical_circuit, formula_circuit, sop_circuit
 from bbopt.netlist import chip_bill
 from bbopt.optimize import solve
 from bbopt.place import BoardFullError
@@ -26,7 +26,7 @@ FIELDS = [
     "expected_total", "seconds", "expanded", "verified", "proven", "bill", "note",
 ]
 # Methods that give the same answer for every seed, so they run once
-DETERMINISTIC = {"canonical", "sop", "astar", "ucs", "greedy"}
+DETERMINISTIC = {"canonical", "sop", "formula", "astar", "ucs", "greedy"}
 
 
 # One CSV row for a finished build
@@ -76,8 +76,9 @@ def run_task(task):
     spec = load_spec(CIRCUITS / f"{name}.txt")
     out = {"rows": [], "wire_history": [], "cgp_history": []}
     began = time.perf_counter()
-    if group == "baseline" and method in ("canonical", "sop"):
-        c = canonical_circuit(spec) if method == "canonical" else sop_circuit(spec)
+    if group == "baseline" and method in ("canonical", "sop", "formula"):
+        makers = {"canonical": canonical_circuit, "sop": sop_circuit, "formula": formula_circuit}
+        c = makers[method](spec)
         row, _ = try_build(name, group, method, seed, c, spec, cat, began)
         out["rows"].append(row)
     elif method == "best" or group in ("ablation", "uncertainty"):
@@ -128,7 +129,7 @@ def run_task(task):
 # Every experiment from the plan, as a list of tasks
 def all_tasks(seeds, limit, iters):
     plan = [
-        ("baseline", ["canonical", "sop", "best"]),
+        ("baseline", ["canonical", "sop", "formula", "best"]),
         ("gate_search", ["astar", "ucs", "greedy", "cgp"]),
         ("wire", ["hc", "sa", "tabu"]),
         ("ablation", ["no_morph", "no_strip_aware", "both_off"]),

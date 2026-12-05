@@ -5,13 +5,13 @@ from pathlib import Path
 from .build import IMPROVE_METHODS, Build, build_circuit, write_stats
 from .catalog import DEFAULT_CHIPS, load_catalog
 from .guide import write_guide
-from .minimize import canonical_circuit, sop_circuit
+from .minimize import canonical_circuit, formula_circuit, sop_circuit
 from .model import Catalog, Circuit, Spec
 from .place import BoardFullError
 from .spec_io import load_spec
 from .svg import write_svg
 
-GATE_METHODS = ("sop", "canonical", "astar", "ucs", "greedy", "cgp", "best")
+GATE_METHODS = ("sop", "canonical", "formula", "astar", "ucs", "greedy", "cgp", "best")
 
 
 # Read the command line
@@ -40,6 +40,8 @@ def choose_circuit(spec: Spec, cat: Catalog, method: str, args: argparse.Namespa
         return sop_circuit(spec), False
     if method == "canonical":
         return canonical_circuit(spec), False
+    if method == "formula":
+        return formula_circuit(spec), False
     if method in ("astar", "ucs", "greedy"):
         from .synth import synthesize
         r = synthesize(spec, cat, strategy=method, time_limit=args.time, morph=morph)

@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-from .model import Spec
+from .model import CONST0, CONST1, Spec
 from .truth import full_mask, mask_from_rows, var_mask
 
 # A token is a name, a 0 or 1, or one operator or bracket
@@ -57,7 +57,7 @@ class ExprParser:
         value = self.parse_xor()
         while self.peek() == "|":
             self.take()
-            value |= self.parse_xor()
+            value = self.op("OR", value, self.parse_xor())
         return value
 
     # Xor binds tighter than or
@@ -65,7 +65,7 @@ class ExprParser:
         value = self.parse_and()
         while self.peek() == "^":
             self.take()
-            value ^= self.parse_and()
+            value = self.op("XOR", value, self.parse_and())
         return value
 
     # And binds tighter than xor
@@ -73,14 +73,14 @@ class ExprParser:
         value = self.parse_not()
         while self.peek() == "&":
             self.take()
-            value &= self.parse_not()
+            value = self.op("AND", value, self.parse_not())
         return value
 
     # Not binds tightest of all
     def parse_not(self) -> int:
         if self.peek() == "!":
             self.take()
-            return self.full & ~self.parse_not()
+            return self.op_not(self.parse_not())
         return self.parse_atom()
 
     # A name, a constant or a bracketed expression
@@ -91,13 +91,81 @@ class ExprParser:
             if self.take() != ")":
                 raise ValueError("missing closing bracket")
             return value
-        if tok == "0":
-            return 0
-        if tok == "1":
-            return self.full
+        if tok in ("0", "1"):
+            return self.const(int(tok))
         if tok in self.index:
-            return var_mask(self.index[tok], self.n)
+            return self.var(self.index[tok])
         raise ValueError(f"unknown name {tok!r}")
+
+    # A constant 0 or 1 as a truth table
+    def const(self, bit: int) -> int:
+        return self.full if bit else 0
+
+    # An input as a truth table
+    def var(self, i: int) -> int:
+        return var_mask(i, self.n)
+
+    # Not of a truth table
+    def op_not(self, x: int) -> int:
+        return self.full & ~x
+
+    # And, xor or or of two truth tables
+    def op(self, kind: str, x: int, y: int) -> int:
+        if kind == "AND":
+            return x & y
+        if kind == "XOR":
+            return x ^ y
+        return x | y
+
+
+# The same parser, but it builds gates instead of truth tables
+# Values are signal ids from the builder, or CONST0 and CONST1
+class CircuitParser(ExprParser):
+    def __init__(self, tokens: list[str], inputs: tuple[str, ...], builder):
+        super().__init__(tokens, inputs)
+        self.b = builder
+
+    # A constant becomes a constant output id
+    def const(self, bit: int) -> int:
+        return CONST1 if bit else CONST0
+
+    # An input is its own signal
+    def var(self, i: int) -> int:
+        return i
+
+    # A NOT gate, or the other constant
+    def op_not(self, x: int) -> int:
+        if x == CONST0:
+            return CONST1
+        if x == CONST1:
+            return CONST0
+        return self.b.gate("NOT", x)
+
+    # A two input gate, folding away constants and repeated inputs
+    def op(self, kind: str, x: int, y: int) -> int:
+        consts = (CONST0, CONST1)
+        if kind == "AND":
+            if CONST0 in (x, y):
+                return CONST0
+            if x == CONST1 or x == y:
+                return y
+            if y == CONST1:
+                return x
+        elif kind == "OR":
+            if CONST1 in (x, y):
+                return CONST1
+            if x == CONST0 or x == y:
+                return y
+            if y == CONST0:
+                return x
+        else:
+            if x == y:
+                return CONST0
+            if x in consts:
+                return y if x == CONST0 else self.op_not(y)
+            if y in consts:
+                return x if y == CONST0 else self.op_not(x)
+        return self.b.gate(kind, x, y)
 
 
 # Turn an expression into its truth table mask
@@ -125,6 +193,7 @@ def parse_spec(text: str) -> Spec:
     outputs: tuple[str, ...] = ()
     on: dict[str, int] = {}
     dc: dict[str, int] = {}
+    exprs: dict[str, str] = {}
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
         if not line:
@@ -161,6 +230,7 @@ def parse_spec(text: str) -> Spec:
                     if not rest.startswith("="):
                         raise ValueError("expected = after the output name")
                     on[out] = parse_expr(rest[1:], inputs)
+                    exprs[out] = rest[1:].strip()
             else:
                 raise ValueError(f"unknown keyword {key!r}")
         except (ValueError, IndexError) as err:
@@ -172,7 +242,7 @@ def parse_spec(text: str) -> Spec:
             raise ValueError(f"output {out} has no minterms or expr line")
         dc.setdefault(out, 0)
         on[out] &= ~dc[out]
-    return Spec(name, inputs, outputs, on, dc)
+    return Spec(name, inputs, outputs, on, dc, exprs)
 
 
 # Read a circuit file

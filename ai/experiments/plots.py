@@ -81,8 +81,9 @@ def grouped_bars(ax, data, methods, labels, hatched=frozenset()):
 
 # Chips per circuit for each way of choosing gates
 def plot_chips(rows, out):
-    methods = ["canonical", "sop", "astar", "cgp", "best"]
-    labels = ["Canonical AND OR NOT", "Minimized SOP", "A star", "CGP from SOP", "Whole build search"]
+    methods = ["canonical", "sop", "formula", "astar", "cgp", "best"]
+    labels = ["Canonical AND OR NOT", "Minimized SOP", "Formula as written", "A star", "CGP from SOP",
+              "Whole build search"]
     data = mean_by([r for r in rows if r["group"] in ("baseline", "gate_search")], "chips")
     too_big = {(r["circuit"], r["method"]) for r in rows if r["note"] == "does not fit on one board"}
     fig, ax = plt.subplots(figsize=(12, 4.6), dpi=150)
@@ -92,7 +93,7 @@ def plot_chips(rows, out):
     ax.set_title("Chips needed per circuit", loc="left", color=INK, fontsize=12, pad=18)
     ax.text(0, 1.01, "Hatched bars do not fit on one 830 point board, a missing bar means no circuit was found in time",
             transform=ax.transAxes, color=INK_SOFT, fontsize=8, va="bottom")
-    ax.legend(frameon=False, fontsize=9, ncol=5, loc="upper center", bbox_to_anchor=(0.5, -0.28), labelcolor=INK)
+    ax.legend(frameon=False, fontsize=9, ncol=6, loc="upper center", bbox_to_anchor=(0.5, -0.28), labelcolor=INK)
     fig.tight_layout()
     fig.savefig(out / "chips_per_circuit.png")
     plt.close(fig)

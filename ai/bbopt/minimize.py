@@ -1,5 +1,6 @@
 from .model import CONST0, CONST1, Circuit, Spec
 from .netlist import Builder
+from .spec_io import CircuitParser, tokenize
 from .truth import popcount, rows_of
 
 # An implicant is a value and a dash mask
@@ -141,6 +142,19 @@ def sop_circuit(spec: Spec) -> Circuit:
     for out in spec.outputs:
         terms = sop_terms(spec.n, spec.on[out], spec.dc[out])
         outputs[out] = output_signal(b, spec.n, terms)
+    return b.circuit(outputs)
+
+
+# The circuit exactly as the formulas in the file are written, sharing repeated parts
+# Outputs given as minterms use their minimized terms instead
+def formula_circuit(spec: Spec) -> Circuit:
+    b = Builder(spec.n)
+    outputs = {}
+    for out in spec.outputs:
+        if out in spec.exprs:
+            outputs[out] = CircuitParser(tokenize(spec.exprs[out]), spec.inputs, b).parse()
+        else:
+            outputs[out] = output_signal(b, spec.n, sop_terms(spec.n, spec.on[out], spec.dc[out]))
     return b.circuit(outputs)
 
 

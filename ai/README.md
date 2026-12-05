@@ -32,8 +32,8 @@ Exit code 0 means the build was verified, 1 means it was not (or the circuit doe
 
 | Option | Meaning |
 |---|---|
-| `--gates best` (default) | Whole-build search: SOP, A*, then CGP, compared by full cost with branch and bound |
-| `--gates sop` / `canonical` | Minimized SOP / one AND term per row (the proposal's baseline) |
+| `--gates best` (default) | Whole-build search: SOP, the formula as written, A*, then CGP, compared by full cost with branch and bound |
+| `--gates sop` / `canonical` / `formula` | Minimized SOP / one AND term per row (the proposal's baseline) / the expression exactly as written |
 | `--gates astar` / `ucs` / `greedy` / `cgp` | One gate-choosing method on its own |
 | `--improve none\|hc\|sa\|tabu` | Wire improvement. Default is `tabu` for `best` and `none` otherwise |
 | `--mode price\|expected` | Expected mode adds failure probability × repair cost (our own assumptions) |
@@ -88,6 +88,7 @@ These are places where the plan left a choice open, or where following it litera
 7. **Improvement is kept only if it is also cheaper with routed wires.** The search scores straight wires, and a placement that is shorter in a straight line can be longer once routed.
 8. **When nothing fits on the board yet, CGP gets most of the remaining time.** The comparator needs this: CGP has to shrink it from 8 chips to 6 or fewer before anything can be placed.
 9. **Verification also checks that no hole holds two things and no strip holds more than 5.**
+11. **The formula as written is a candidate too.** When an output is given as `expr`, the expression is also built gate for gate (repeated parts shared, constants folded). The comparator's file factors it with XOR, so its formula circuit needs 5 chips where the SOP needs 8. In the first full experiment run, before this existed, the whole-build search failed to fit the comparator on 2 of 5 seeds under load, and on 5 of 5 without gate morphing. Use `--gates formula` to build it on its own.
 10. **A comment-rule test (`tests/test_style.py`)** enforces the CLAUDE.md comment rules on every Python and data file in `ai/`.
 
 ## Still to do by people

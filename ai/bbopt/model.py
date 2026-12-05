@@ -24,6 +24,8 @@ class Spec:
     on: dict[str, int]
     # Rows where each output may be anything, 0 if none
     dc: dict[str, int]
+    # The expression text of outputs given as a formula
+    exprs: dict[str, str] = field(default_factory=dict)
 
     # Number of inputs
     @property

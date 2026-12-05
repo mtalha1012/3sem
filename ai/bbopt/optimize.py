@@ -3,7 +3,7 @@ import time
 from .build import Build, build_circuit
 from .cgp import cgp_optimize
 from .cost import CostMode
-from .minimize import sop_circuit
+from .minimize import formula_circuit, sop_circuit
 from .model import Catalog, Circuit, Spec
 from .netlist import chip_bill, chip_cost, prune
 from .place import BoardFullError, board_capacity
@@ -25,18 +25,20 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
     began = time.perf_counter()
     stats: dict[str, float] = {}
 
-    # Step 1, the minimized circuit gives a first answer and a cost to beat
-    sop = prune(sop_circuit(spec))
-    sop_cost = chip_cost(sop.gates, cat, morph)
+    # Step 1, the minimized circuit and the formulas as written give first answers and a cost to beat
+    starts = [prune(sop_circuit(spec))]
+    if spec.exprs:
+        starts.append(prune(formula_circuit(spec)))
+    start_cost = min(chip_cost(c.gates, cat, morph) for c in starts)
 
     # Step 2, A star gate search with part of the time
     t = time.perf_counter()
     found = synthesize(spec, cat, strategy="astar", k=3, time_limit=SYNTH_SHARE * time_limit,
-                       upper_bound=sop_cost, morph=morph)
+                       upper_bound=start_cost, morph=morph)
     stats["seconds_astar"] = time.perf_counter() - t
     stats["astar_expanded"] = found.stats["expanded"]
     stats["astar_proven"] = int(found.proven)
-    candidates = [sop] + found.circuits
+    candidates = starts + found.circuits
 
     # Step 3, genetic programming from the best circuit so far
     t = time.perf_counter()
@@ -86,7 +88,7 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
         raise BoardFullError("no candidate circuit fits on one board and verifies")
 
     # Step 6, the chip cost is proven lowest only if A star finished and we kept a circuit that cheap
-    proven_cost = chip_cost(found.circuits[0].gates, cat, morph) if found.circuits else sop_cost
+    proven_cost = chip_cost(found.circuits[0].gates, cat, morph) if found.circuits else start_cost
     best_chips = chip_cost(best.circuit.gates, cat, morph)
     best.proven_cheapest = found.proven and mode == "price" and best_chips <= proven_cost + 1e-9
     stats["seconds"] = time.perf_counter() - began
