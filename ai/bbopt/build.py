@@ -42,12 +42,16 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
     place_stats: dict = {}
     p = place(c, spec, cat, morph=morph, strip_aware=strip_aware, stats=place_stats)
     history: list[float] = []
+    w = wire(c, spec, p, cat, route=route)
     if improve != "none":
         # Imported here because improve itself uses this pipeline
         from .improve import improve as improve_placement
-        p, history = improve_placement(c, spec, p, cat, improve, iters=iters, seed=seed, mode=mode,
-                                       morph=morph, strip_aware=strip_aware, time_limit=time_limit)
-    w = wire(c, spec, p, cat, route=route)
+        better, history = improve_placement(c, spec, p, cat, improve, iters=iters, seed=seed, mode=mode,
+                                            morph=morph, strip_aware=strip_aware, time_limit=time_limit)
+        # Improvement scores straight wires, so keep it only if it is also cheaper with routed wires
+        better_wiring = wire(c, spec, better, cat, route=route)
+        if cost(better, better_wiring, cat, mode).total < cost(p, w, cat, mode).total:
+            p, w = better, better_wiring
     ok, problems = verify(spec, p, w, cat)
     breakdown = cost(p, w, cat, mode)
     stats = {
