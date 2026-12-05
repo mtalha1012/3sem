@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bbopt"
+version = "0.1.0"
+description = "Breadboard optimizer for the AI course project"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib"]
+
+[tool.setuptools]
+packages = ["bbopt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

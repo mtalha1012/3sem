@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+ai/out/
+ai/results/
+build/
+*.egg-info/
+.venv/
