@@ -1,0 +1,7 @@
+# Textbook K map problem with four inputs and dont care rows
+# F is the sum of minterms 1 3 7 11 15 with dont cares 0 2 5
+name kmap_1
+inputs W X Y Z
+outputs F
+minterms F 1 3 7 11 15
+dontcares F 0 2 5

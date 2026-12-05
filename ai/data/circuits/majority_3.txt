@@ -1,0 +1,5 @@
+# Three input majority, M is 1 when at least two inputs are 1
+name majority_3
+inputs A B C
+outputs M
+minterms M 3 5 6 7

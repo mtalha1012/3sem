@@ -1,0 +1,6 @@
+# Half adder, adds two bits
+name half_adder
+inputs A B
+outputs S C
+expr S = A ^ B
+expr C = A & B
