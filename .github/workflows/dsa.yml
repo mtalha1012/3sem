@@ -36,5 +36,5 @@ jobs:
           python-version: "3.12"
       - name: Compare ai and dsa data
         run: python scripts/check_shared_data.py
-      - name: Check comment rules in the C++ code
-        run: python scripts/check_cpp_style.py
+      - name: Check comment rules in the C code and scripts
+        run: python scripts/check_style.py

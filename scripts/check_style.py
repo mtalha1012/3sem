@@ -40,7 +40,7 @@ def file_problems(path, marker):
     return problems
 
 
-# Check every C++ file and the CMake file in the dsa folder, exit 1 on any problem
+# Check the C source files, the CMake file and our Python scripts, exit 1 on any problem
 def main():
     dsa = ROOT / "dsa"
     files = sorted(p for p in dsa.rglob("*") if p.suffix in (".h", ".cpp"))
@@ -48,9 +48,12 @@ def main():
     for path in files:
         problems += file_problems(path, "//")
     problems += file_problems(dsa / "CMakeLists.txt", "#")
+    scripts = sorted((ROOT / "scripts").glob("*.py"))
+    for path in scripts:
+        problems += file_problems(path, "#")
     for line in problems:
         print(line)
-    print(f"checked {len(files) + 1} files, {len(problems)} problems")
+    print(f"checked {len(files) + 1 + len(scripts)} files, {len(problems)} problems")
     sys.exit(1 if problems else 0)
 
 
