@@ -14,6 +14,7 @@ GOOD_COMMENT = re.compile(r"[A-Z][A-Za-z0-9 ,]*")
 # Every Python file we wrote, the Virne files keep their own style
 def our_files():
     files = sorted((CN_DIR / "tests").glob("*.py")) + sorted((CN_DIR / "experiments").glob("*.py"))
+    files += sorted((CN_DIR / "studio").glob("*.py"))
     extra = [
         CN_DIR / "virne" / "virne" / "solver" / "heuristic" / "csp_tabu.py",
         CN_DIR / "virne" / "tests" / "solver" / "test_csp_tabu.py",
@@ -56,4 +57,28 @@ def test_no_docstrings():
         for node in nodes:
             if ast.get_docstring(node) is not None:
                 problems.append(f"{path.name} has a docstring")
+    assert problems == []
+
+
+# The page scripts follow the same comment rules, with two slashes instead of a hash
+def test_js_comment_rules():
+    problems = []
+    for path in sorted((CN_DIR / "studio" / "static").glob("*.js")):
+        for row, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            text = line.strip()
+            bad_line = text.startswith("//") and not (text.startswith("// ") and GOOD_COMMENT.fullmatch(text[3:]))
+            if bad_line or text.startswith("/*"):
+                problems.append(f"{path.name}:{row} {text}")
+    assert problems == []
+
+
+# The long dash is written as a code so this file does not hold one
+LONG_DASH = chr(0x2014)
+
+
+def test_no_long_dashes():
+    problems = []
+    for path in sorted((CN_DIR / "studio").rglob("*")):
+        if path.suffix in (".py", ".js", ".css", ".html") and LONG_DASH in path.read_text(encoding="utf-8"):
+            problems.append(path.name)
     assert problems == []
