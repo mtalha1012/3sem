@@ -1,8 +1,5 @@
 #include "src/svg.h"
 
-#include <fstream>
-#include <stdexcept>
-
 #include "src/text.h"
 
 // Distance between holes in pixels
@@ -49,6 +46,10 @@ static std::string escape(const std::string& s) {
 }
 
 void write_svg(const Build& b, const std::string& path) {
+    write_file_text(path, svg_text(b));
+}
+
+std::string svg_text(const Build& b) {
     const Placement& p = b.placement;
     const Wiring& w = b.wiring;
     int width = 2 * MARGIN + (COLUMNS - 1) * PITCH;
@@ -150,11 +151,9 @@ void write_svg(const Build& b, const std::string& path) {
         lx += 30 + 7 * static_cast<int>(net.size());
     }
     parts.push("</svg>");
-    std::ofstream out(path, std::ios::binary);
-    if (!out) {
-        throw std::runtime_error("cannot write " + path);
-    }
+    std::string text;
     for (const std::string& line : parts) {
-        out << line << "\n";
+        text += line + "\n";
     }
+    return text;
 }

@@ -7,6 +7,15 @@
 // Read a text file into lines, without line endings or a trailing carriage return
 Vec<std::string> read_lines(const std::string& path);
 
+// Split text into lines the same way read lines does
+Vec<std::string> split_lines(const std::string& text);
+
+// Read a whole file as it is, throws when it cannot be opened
+std::string read_file_text(const std::string& path);
+
+// Write text to a file as it is, throws when it cannot be written
+void write_file_text(const std::string& path, const std::string& text);
+
 // Remove spaces and tabs from both ends
 std::string strip(const std::string& s);
 

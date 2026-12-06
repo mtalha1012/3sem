@@ -1,6 +1,6 @@
 #include "src/build.h"
 
-#include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 #include "ds/sort.h"
@@ -94,10 +94,11 @@ static std::string stat_text(const StatValue& v) {
 }
 
 void write_stats(const Build& b, const std::string& path) {
-    std::ofstream out(path, std::ios::binary);
-    if (!out) {
-        throw std::runtime_error("cannot write " + path);
-    }
+    write_file_text(path, stats_text(b));
+}
+
+std::string stats_text(const Build& b) {
+    std::ostringstream out;
     out << "circuit=" << b.spec.name << "\n";
     out << "verified=" << (b.verified ? "true" : "false") << "\n";
     out << "proven_cheapest=" << (b.proven_cheapest ? "true" : "false") << "\n";
@@ -114,4 +115,5 @@ void write_stats(const Build& b, const std::string& path) {
         out << "problem=" << problem << "\n";
     }
     out << "note=Failure probabilities and repair cost are our own assumptions, not measured values.\n";
+    return out.str();
 }

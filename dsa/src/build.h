@@ -64,3 +64,6 @@ std::string placed_bill_text(const Placement& p);
 
 // Write the statistics file, one key and value per line
 void write_stats(const Build& b, const std::string& path);
+
+// The statistics file as text
+std::string stats_text(const Build& b);
