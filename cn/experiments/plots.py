@@ -75,7 +75,7 @@ def grouped_bars(rows, column, title, ylabel, path, log=False):
             color=INK_SOFT, fontsize=9)
     ax.legend(frameon=False, fontsize=8, ncol=7, loc="upper center", bbox_to_anchor=(0.5, -0.1))
     fig.tight_layout()
-    fig.savefig(path, dpi=160)
+    fig.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(fig)
     print(f"wrote {path}")
 
@@ -103,7 +103,7 @@ def load_chart(rows, path):
     ax.text(0, 1.01, "Waxman network, mean over seeds", transform=ax.transAxes, color=INK_SOFT, fontsize=9)
     ax.legend(frameon=False, fontsize=9)
     fig.tight_layout()
-    fig.savefig(path, dpi=160)
+    fig.savefig(path, dpi=160, bbox_inches="tight")
     plt.close(fig)
     print(f"wrote {path}")
 
