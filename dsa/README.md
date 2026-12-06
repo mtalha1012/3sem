@@ -1,6 +1,6 @@
 # bbopt in C++ (DSA project)
 
-The same breadboard optimizer as `ai/`, written again in C++ on data structures we wrote ourselves. Give it a Boolean function with up to 5 inputs and 4 outputs. It returns the cheapest verified build it can find on one 830-point breadboard: which 74-series chips to buy, where each chip sits, every wire hole to hole, and a check that the physical build is correct.
+The same breadboard optimizer as `ai/`, written again in C++ on data structures we wrote ourselves. Give it a Boolean function with up to 6 inputs and 8 outputs. It returns the cheapest verified build it can find on one 830-point breadboard: which 74-series chips to buy, where each chip sits, every wire hole to hole, and a check that the physical build is correct.
 
 C++17, CMake 3.20 or newer. No third-party libraries and no STL containers.
 
@@ -50,7 +50,7 @@ The page files live in `ui/` (an exact copy of `ai/bbopt/studio/static/`) and sa
 |---|---|
 | `src/http` | Blocking HTTP/1.1 server on plain sockets (Winsock on Windows, POSIX elsewhere): read the head up to the blank line, then `Content-Length` bytes of body, answer with `Connection: close` |
 | `src/json` | JSON writer that builds a `std::string` and adds the commas itself |
-| `src/studio` | The API routes, the same as the Python version (`GET /api/info`, `/api/library`, `/api/cached?id=`, `POST /api/parse`, `/api/solve?...`), with `"engine": "cpp"`. Any other GET is a file from `ui/`, never one outside it |
+| `src/studio` | The API routes, the same as the Python version (`GET /api/info`, `/api/library`, `/api/cached?id=`, `POST /api/parse`, `/api/solve?...`), with `"engine": "cpp"`. Signal truth tables go out as lowercase hex text, because a browser cannot hold a 64-bit number exactly. Any other GET is a file from `ui/`, never one outside it |
 
 The routes and JSON shapes are in `docs/plans/2026-12-06-studio-ui.md`. `solve` takes an optional `SearchTrace` that records every candidate circuit and what branch and bound did with it, for the search view.
 
@@ -75,7 +75,7 @@ Each file ports the Python module of the same name in `ai/bbopt/`.
 
 | Stage | Files | Method |
 |---|---|---|
-| Files | `truth`, `model`, `spec_io`, `catalog`, `text` | Truth tables in one `uint32_t`, recursive descent expression parser |
+| Files | `truth`, `model`, `spec_io`, `catalog`, `text` | Truth tables in one `uint64_t` (64 rows for 6 inputs), recursive descent expression parser |
 | 1. Minimize | `minimize` | Quine-McCluskey, then Petrick's method |
 | 2. Choose gates | `synth`, `cgp` | A*, UCS and greedy over one gate at a time. Cartesian Genetic Programming, (1 + 4) strategy |
 | 3. Place | `board`, `place` | Backtracking with MRV and forward checking, then the best chip order |
