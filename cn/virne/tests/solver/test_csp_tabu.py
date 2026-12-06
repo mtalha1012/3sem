@@ -160,3 +160,99 @@ def test_same_seed_same_result():
     a = make_solver(CspTabuSolver, seed=3).solve({"v_net": v_net, "p_net": p_net})
     b = make_solver(CspTabuSolver, seed=3).solve({"v_net": v_net, "p_net": p_net})
     assert dict(a["node_slots"]) == dict(b["node_slots"]) and a["v_net_cost"] == b["v_net_cost"]
+
+
+# Solve once with a trace list and return the solution, the solver and the events
+def traced(cls, p_net, v_net, seed=0):
+    solver = make_solver(cls, seed=seed)
+    solver.trace = []
+    solution = solver.solve({"v_net": v_net, "p_net": p_net})
+    return solution, solver, solver.trace
+
+
+# The events of one kind in a trace
+def events_of(trace, kind):
+    return [e for e in trace if e["type"] == kind]
+
+
+def test_trace_is_off_by_default():
+    p_net, v_net = trap()
+    solver = make_solver(CspSolver)
+    assert solver.trace is None
+    assert solver.solve({"v_net": v_net, "p_net": p_net})["result"]
+
+
+def test_trace_does_not_change_the_result():
+    for cls, instance in [(CspSolver, shared_link), (BacktrackSolver, trap), (CspTabuSolver, long_line)]:
+        p_net, v_net = instance()
+        plain = make_solver(cls, seed=2)
+        a = plain.solve({"v_net": v_net, "p_net": p_net})
+        b, with_trace, trace = traced(cls, p_net, v_net, seed=2)
+        assert trace
+        assert dict(a["node_slots"]) == dict(b["node_slots"])
+        assert a["v_net_cost"] == b["v_net_cost"]
+        assert plain.stats == with_trace.stats
+
+
+def test_trace_starts_with_the_domains():
+    p_net, v_net = trap()
+    _, _, trace = traced(CspSolver, p_net, v_net)
+    assert trace[0]["type"] == "start"
+    assert set(trace[0]["domains"]) == set(v_net.nodes)
+
+
+def test_trace_pick_follows_mrv():
+    p_net, v_net = shared_link()
+    _, _, trace = traced(CspSolver, p_net, v_net)
+    picks = events_of(trace, "pick")
+    assert picks
+    for pick in picks:
+        assert pick["variable"] in pick["sizes"]
+        assert pick["sizes"][pick["variable"]] == min(pick["sizes"].values())
+        assert set(pick["order"]) <= set(pick["domain"])
+
+
+def test_trace_records_forward_checking_prunes():
+    p_net, v_net = trap()
+    _, _, trace = traced(CspSolver, p_net, v_net)
+    tries = events_of(trace, "try")
+    prunes = events_of(trace, "prune")
+    assert tries[0]["variable"] == 0 and tries[0]["value"] == 0
+    # Node 2 sits behind the thin link, so forward checking removes it from the neighbour
+    assert 2 in prunes[0]["pruned"][1]
+    assert prunes[0]["dead_end"] is False
+
+
+def test_trace_records_route_failure_and_backtrack():
+    p_net, v_net = shared_link()
+    solution, _, trace = traced(CspSolver, p_net, v_net)
+    assert events_of(trace, "route_fail")
+    assert events_of(trace, "backtrack")
+    found = events_of(trace, "solution")
+    assert len(found) == 1 and found[0]["slots"] == dict(solution["node_slots"])
+    assert trace[-1]["type"] == "solution"
+
+
+def test_trace_records_a_failed_search():
+    p_net = make_p_net([(0, 10), (1, 10)], [(0, 1, 10)])
+    v_net = make_v_net([(0, 50), (1, 1)], [(0, 1, 1)])
+    solution, _, trace = traced(CspSolver, p_net, v_net)
+    assert not solution["result"]
+    assert trace == [{"type": "no_candidates", "variable": 0}]
+
+
+def test_trace_records_every_tabu_step():
+    p_net, v_net = long_line()
+    solution, solver, trace = traced(CspTabuSolver, p_net, v_net)
+    start = events_of(trace, "tabu_start")
+    steps = events_of(trace, "tabu")
+    assert len(start) == 1
+    assert [s["step"] for s in steps] == list(range(solver.ITERATIONS))
+    best = start[0]["cost"]
+    for step in steps:
+        assert step["best"] <= best
+        best = step["best"]
+        assert isinstance(step["aspiration"], bool)
+        if step["move"] is not None:
+            assert step["cost"] is not None
+    assert best == solution["v_net_cost"]

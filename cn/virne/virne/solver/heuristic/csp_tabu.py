@@ -28,6 +28,8 @@ class CspSolver(Solver):
         self.rng = random.Random(seed)
         self.hop_cache = {}
         self.stats = {"requests": 0, "accepted": 0, "nodes": 0, "backtracks": 0, "route_failures": 0, "evaluations": 0}
+        # Set this to a list to record every search step for VNE Studio, recording never changes a decision
+        self.trace = None
 
     # Solve one request, the physical network is left exactly as it was
     # The environment deploys an accepted solution on its own network
@@ -80,8 +82,15 @@ class CspSolver(Solver):
         for v in v_net.nodes:
             domains[v] = list(self.controller.find_candidate_nodes(v_net, p_net, v))
             if not domains[v]:
+                if self.trace is not None:
+                    self.trace.append({"type": "no_candidates", "variable": v})
                 return None
-        return self.extend(v_net, p_net, {}, domains)
+        if self.trace is not None:
+            self.trace.append({"type": "start", "domains": {v: list(values) for v, values in domains.items()}})
+        found = self.extend(v_net, p_net, {}, domains)
+        if found is None and self.trace is not None:
+            self.trace.append({"type": "give_up" if self.out_of_budget() else "exhausted"})
+        return found
 
     # True when the node or time budget of this request is spent
     def out_of_budget(self) -> bool:
@@ -124,7 +133,11 @@ class CspSolver(Solver):
                 if gone:
                     domains[u] = keep
                     removed.setdefault(u, []).extend(gone)
-        if any(not domains[u] for u in v_net.nodes if u not in assigned):
+        dead_end = any(not domains[u] for u in v_net.nodes if u not in assigned)
+        if self.trace is not None:
+            pruned = {u: list(values) for u, values in removed.items()}
+            self.trace.append({"type": "prune", "variable": v, "value": p, "pruned": pruned, "dead_end": dead_end})
+        if dead_end:
             self.restore(domains, removed)
             return None
         return removed
@@ -139,17 +152,28 @@ class CspSolver(Solver):
         if len(assigned) == v_net.num_nodes:
             solution = self.evaluate(v_net, p_net, assigned)
             if solution["result"]:
+                if self.trace is not None:
+                    self.trace.append({"type": "solution", "slots": dict(assigned), "cost": solution["v_net_cost"]})
                 return dict(assigned), solution
             # Two links can each fit alone but not together, so this full assignment is a dead end
             self.stats["route_failures"] += 1
+            if self.trace is not None:
+                self.trace.append({"type": "route_fail", "slots": dict(assigned)})
             return None
         v = self.pick_variable(v_net, assigned, domains)
-        for p in self.order_values(v_net, p_net, v, assigned, domains):
+        values = self.order_values(v_net, p_net, v, assigned, domains)
+        if self.trace is not None:
+            sizes = {u: len(domains[u]) for u in v_net.nodes if u not in assigned}
+            self.trace.append({"type": "pick", "variable": v, "sizes": sizes, "domain": list(domains[v]),
+                               "order": list(values), "assigned": dict(assigned)})
+        for p in values:
             if self.out_of_budget():
                 return None
             self.nodes_used += 1
             self.stats["nodes"] += 1
             assigned[v] = p
+            if self.trace is not None:
+                self.trace.append({"type": "try", "variable": v, "value": p})
             removed = self.forward_check(v_net, p_net, v, p, assigned, domains)
             if removed is not None:
                 found = self.extend(v_net, p_net, assigned, domains)
@@ -158,6 +182,8 @@ class CspSolver(Solver):
                 self.restore(domains, removed)
             del assigned[v]
             self.stats["backtracks"] += 1
+            if self.trace is not None:
+                self.trace.append({"type": "backtrack", "variable": v, "value": p})
         return None
 
 
@@ -199,6 +225,8 @@ class CspTabuSolver(CspSolver):
         current = dict(slots)
         best_solution, best_cost = start, start["v_net_cost"]
         tabu_until = {}
+        if self.trace is not None:
+            self.trace.append({"type": "tabu_start", "cost": best_cost, "slots": dict(current)})
         for step in range(self.ITERATIONS):
             if time.perf_counter() - began > self.TABU_TIME:
                 break
@@ -217,11 +245,20 @@ class CspTabuSolver(CspSolver):
             allowed = [m for m in moves
                        if all(tabu_until.get(pair, -1) < step for pair in m[1]) or m[0] < best_cost - 1e-9]
             if not allowed:
+                if self.trace is not None:
+                    self.trace.append({"type": "tabu", "step": step, "move": None, "cost": None, "best": best_cost,
+                                       "aspiration": False, "looked_at": len(moves)})
                 continue
             cost, move, trial, solution = min(allowed, key=lambda m: m[0])
+            # The move was tabu and only allowed because it beats the best so far
+            aspiration = any(tabu_until.get(pair, -1) >= step for pair in move)
             for v, _ in move:
                 tabu_until[(v, current[v])] = step + self.TENURE
             current = trial
             if cost < best_cost - 1e-9:
                 best_solution, best_cost = solution, cost
+            if self.trace is not None:
+                self.trace.append({"type": "tabu", "step": step, "move": [list(pair) for pair in move], "cost": cost,
+                                   "best": best_cost, "aspiration": aspiration, "looked_at": len(moves),
+                                   "slots": dict(current)})
         return best_solution
