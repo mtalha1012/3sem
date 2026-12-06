@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 Vec<std::string> read_lines(const std::string& path) {
@@ -19,6 +20,37 @@ Vec<std::string> read_lines(const std::string& path) {
         lines.push(line);
     }
     return lines;
+}
+
+Vec<std::string> split_lines(const std::string& text) {
+    std::istringstream in(text);
+    Vec<std::string> lines;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        lines.push(line);
+    }
+    return lines;
+}
+
+std::string read_file_text(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open " + path);
+    }
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+void write_file_text(const std::string& path, const std::string& text) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        throw std::runtime_error("cannot write " + path);
+    }
+    out << text;
 }
 
 // True for the characters Python split treats as spaces on our files

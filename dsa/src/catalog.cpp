@@ -25,11 +25,15 @@ struct ChipHead {
 };
 
 Catalog load_catalog(const std::string& path) {
+    return parse_catalog(read_file_text(path), base_name(path));
+}
+
+Catalog parse_catalog(const std::string& text, const std::string& label) {
     HashMap<std::string, ChipHead> heads;
     HashMap<std::string, Vec<Slot>> slots;
     Catalog cat;
     bool has_wire = false;
-    Vec<std::string> lines = read_lines(path);
+    Vec<std::string> lines = split_lines(text);
     for (int number = 1; number <= lines.size(); number++) {
         std::string line = drop_comment(lines[number - 1]);
         if (line.empty()) {
@@ -70,7 +74,7 @@ Catalog load_catalog(const std::string& path) {
                 throw std::runtime_error("unknown keyword '" + words[0] + "'");
             }
         } catch (const std::exception& err) {
-            throw std::runtime_error(base_name(path) + " line " + std::to_string(number) + ": " + err.what());
+            throw std::runtime_error(label + " line " + std::to_string(number) + ": " + err.what());
         }
     }
     if (!has_wire) {

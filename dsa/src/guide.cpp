@@ -1,8 +1,6 @@
 #include "src/guide.h"
 
 #include <cstdio>
-#include <fstream>
-#include <stdexcept>
 
 #include "ds/sort.h"
 #include "src/text.h"
@@ -27,6 +25,10 @@ static std::string step_number(int k) {
 }
 
 void write_guide(const Build& b, const std::string& path) {
+    write_file_text(path, guide_text(b));
+}
+
+std::string guide_text(const Build& b) {
     const Circuit& c = b.circuit;
     const Placement& p = b.placement;
     const Wiring& w = b.wiring;
@@ -108,11 +110,9 @@ void write_guide(const Build& b, const std::string& path) {
         lines.push("Signals named n and a number are inside the circuit and have no LED.");
     }
     lines.push("Unused gate inputs are wired to GND.");
-    std::ofstream out(path, std::ios::binary);
-    if (!out) {
-        throw std::runtime_error("cannot write " + path);
-    }
+    std::string text;
     for (const std::string& line : lines) {
-        out << line << "\n";
+        text += line + "\n";
     }
+    return text;
 }

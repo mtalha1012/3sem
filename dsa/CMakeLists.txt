@@ -24,6 +24,15 @@ list(REMOVE_ITEM CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 add_library(bbcore STATIC ${CORE_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/src/empty.cpp)
 target_include_directories(bbcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# The studio finds its page and data here when no other folder is given
+target_compile_definitions(bbcore PUBLIC BB_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
+                                         BB_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+# The studio server needs the socket library on Windows
+if(WIN32)
+    target_link_libraries(bbcore PUBLIC ws2_32)
+endif()
+
 # The command line program
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_executable(bbopt ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)

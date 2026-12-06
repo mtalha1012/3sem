@@ -12,3 +12,6 @@ std::string slot_text(const Build& b, int gi);
 
 // Write the step by step wiring guide
 void write_guide(const Build& b, const std::string& path);
+
+// The step by step wiring guide as text
+std::string guide_text(const Build& b);

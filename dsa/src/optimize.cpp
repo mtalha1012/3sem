@@ -28,6 +28,8 @@ static Vec<int> circuit_key(const Circuit& c) {
 struct Candidate {
     Circuit c;
     double chips = 0;
+    // Every method that made this circuit
+    Vec<std::string> sources;
 };
 
 Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
@@ -37,12 +39,16 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
     // Step 1, the minimized circuit and the formulas as written give first answers and a cost to beat
     Vec<Circuit> starts;
     starts.push(prune(sop_circuit(spec)));
+    // Which method made each candidate, in the same order as the candidates
+    Vec<std::string> sources;
+    sources.push("sop");
     bool has_expr = false;
     for (const std::string& e : spec.exprs) {
         has_expr = has_expr || !e.empty();
     }
     if (has_expr) {
         starts.push(prune(formula_circuit(spec)));
+        sources.push("formula");
     }
     double start_cost = -1;
     for (const Circuit& c : starts) {
@@ -67,6 +73,7 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
     Vec<Circuit> candidates = starts;
     for (const Circuit& c : found.circuits) {
         candidates.push(c);
+        sources.push("astar");
     }
 
     // Step 3, genetic programming from the best circuit so far
@@ -90,16 +97,22 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
     co.time_limit = cgp_time;
     co.rng_seed = opt.seed;
     co.morph = opt.morph;
-    candidates.push(cgp_optimize(spec, cat, candidates[pick], co).best);
+    CgpResult evolved = cgp_optimize(spec, cat, candidates[pick], co);
+    candidates.push(evolved.best);
+    sources.push("cgp");
     stat_real(stats, "seconds_cgp", now_seconds() - t);
 
-    // Step 4, drop repeated circuits
+    // Step 4, drop repeated circuits but remember every method that made each one
     HashMap<Vec<int>, Candidate> unique;
-    for (const Circuit& raw : candidates) {
-        Circuit c = prune(raw);
+    for (int i = 0; i < candidates.size(); i++) {
+        Circuit c = prune(candidates[i]);
         Vec<int> key = circuit_key(c);
         if (!unique.contains(key)) {
-            unique.put(key, Candidate{c, chip_cost(c.gates, cat, opt.morph)});
+            unique.put(key, Candidate{c, chip_cost(c.gates, cat, opt.morph), Vec<std::string>()});
+        }
+        Candidate& same = unique[key];
+        if (!same.sources.contains(sources[i])) {
+            same.sources.push(sources[i]);
         }
     }
     Vec<Candidate> ordered = unique.values();
@@ -110,11 +123,15 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
         return a.c.gates.size() < b.c.gates.size();
     });
     stat_int(stats, "candidates", ordered.size());
+    // What happened to each candidate, in sorted order
+    Vec<std::string> outcomes;
+    outcomes.resize(ordered.size(), "skipped");
 
     // Step 5, build candidates from cheapest chips up, and skip any whose chips alone cost more than the best build
     t = now_seconds();
     bool have_best = false;
     Build best;
+    int best_k = -1;
     int tried = 0;
     int skipped = 0;
     int too_big = 0;
@@ -138,11 +155,14 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
             b = build_circuit(ordered[k].c, spec, cat, bo);
         } catch (const BoardFullError&) {
             too_big++;
+            outcomes[k] = "too_big";
             continue;
         }
         tried++;
+        outcomes[k] = b.verified ? "built" : "failed";
         if (b.verified && (!have_best || b.cost.total() < best.cost.total() - 1e-9)) {
             best = b;
+            best_k = k;
             have_best = true;
         }
     }
@@ -161,6 +181,25 @@ Build solve(const Spec& spec, const Catalog& cat, const SolveOptions& opt) {
     stat_real(stats, "seconds", now_seconds() - began);
     for (const std::string& key : stats.keys()) {
         best.stats.put(key, stats.get(key));
+    }
+    if (opt.trace != nullptr) {
+        outcomes[best_k] = "best";
+        SearchTrace& trace = *opt.trace;
+        trace.candidates.clear();
+        for (int k = 0; k < ordered.size(); k++) {
+            TraceCandidate item;
+            item.sources = ordered[k].sources;
+            item.gates = ordered[k].c.gates.size();
+            item.bill = chip_bill(ordered[k].c.gates, cat, opt.morph);
+            item.chip_cost = ordered[k].chips;
+            item.outcome = outcomes[k];
+            trace.candidates.push(item);
+        }
+        trace.has_astar = true;
+        trace.astar = found.stats;
+        trace.astar_proven = found.proven;
+        trace.has_cgp = true;
+        trace.cgp_history = evolved.best_cost;
     }
     return best;
 }

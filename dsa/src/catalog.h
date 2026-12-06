@@ -12,3 +12,6 @@ Slot parse_slot(const std::string& word);
 
 // Read the chip file
 Catalog load_catalog(const std::string& path = DEFAULT_CHIPS);
+
+// Build a catalog from the text of a chip file, the label names the file in errors
+Catalog parse_catalog(const std::string& text, const std::string& label = "chips.txt");
