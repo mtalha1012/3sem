@@ -38,7 +38,7 @@ Vec<std::string> tokenize(const std::string& raw) {
     return tokens;
 }
 
-uint32_t parse_expr(const std::string& text, const Vec<std::string>& inputs) {
+uint64_t parse_expr(const std::string& text, const Vec<std::string>& inputs) {
     Vec<std::string> tokens = tokenize(text);
     MaskHooks hooks(inputs.size());
     ExprParser<MaskHooks> parser(tokens, inputs, hooks);
@@ -90,16 +90,16 @@ static void read_spec_line(const std::string& line, Spec& s, Vec<bool>& defined,
         for (int i = 1; i < words.size(); i++) {
             s.inputs.push(words[i]);
         }
-        if (s.inputs.size() < 1 || s.inputs.size() > 5) {
-            throw std::runtime_error("a circuit needs 1 to 5 inputs");
+        if (s.inputs.size() < 1 || s.inputs.size() > 6) {
+            throw std::runtime_error("a circuit needs 1 to 6 inputs");
         }
     } else if (key == "outputs") {
         s.outputs.clear();
         for (int i = 1; i < words.size(); i++) {
             s.outputs.push(words[i]);
         }
-        if (s.outputs.size() < 1 || s.outputs.size() > 4) {
-            throw std::runtime_error("a circuit needs 1 to 4 outputs");
+        if (s.outputs.size() < 1 || s.outputs.size() > 8) {
+            throw std::runtime_error("a circuit needs 1 to 8 outputs");
         }
         s.on.resize(s.outputs.size(), 0);
         s.dc.resize(s.outputs.size(), 0);

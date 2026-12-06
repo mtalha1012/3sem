@@ -32,9 +32,9 @@ struct Spec {
     Vec<std::string> inputs;
     Vec<std::string> outputs;
     // Rows where each output is 1, in output order
-    Vec<uint32_t> on;
+    Vec<uint64_t> on;
     // Rows where each output may be anything, 0 if none
-    Vec<uint32_t> dc;
+    Vec<uint64_t> dc;
     // Expression text of each output, empty when given as minterms
     Vec<std::string> exprs;
 

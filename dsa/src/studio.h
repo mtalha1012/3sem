@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "ds/hash_map.h"
@@ -50,6 +51,10 @@ Vec<std::string> library_names();
 // Read the solve options with the command line defaults, throws on a bad value
 // Time defaults to 20 seconds, and improve to tabu for best and none for every other method
 StudioOptions read_options(const HashMap<std::string, std::string>& query);
+
+// A truth table as lowercase hex text with no prefix, the same as Python format with x
+// The page gets text because a browser number cannot hold all 64 bits exactly
+std::string mask_hex(uint64_t mask);
 
 // Split a request body at a line that holds only the catalog mark
 // The circuit file comes before it and a chip file after it, returns false when there is no such line

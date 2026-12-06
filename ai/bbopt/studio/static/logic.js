@@ -2,8 +2,8 @@
 (function (root) {
   "use strict";
 
-  const MAX_INPUTS = 5;
-  const MAX_OUTPUTS = 4;
+  const MAX_INPUTS = 6;
+  const MAX_OUTPUTS = 8;
   const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
   const CONST0 = -1;
   const CONST1 = -2;
@@ -27,6 +27,11 @@
 
   // Value of a truth table number on one row, safe above 31 bits
   function maskBit(mask, row) {
+    // The engines send truth tables as hex text, since 64 rows do not fit a JavaScript number exactly
+    if (typeof mask === "string") {
+      const digit = parseInt(mask.charAt(mask.length - 1 - (row >> 2)) || "0", 16);
+      return (digit >> (row & 3)) & 1;
+    }
     return Math.floor(mask / Math.pow(2, row)) % 2;
   }
 
@@ -125,7 +130,7 @@
       return node;
     };
     const unary = () => postfix(atom());
-    // A term that starts right after another one, like the B in A'B, is joined to it with and
+    // A term that starts right after another one, like B after A prime, is joined to it with and
     const startsTerm = (tok) => tok && ["id", "const", "not", "("].includes(tok.t);
     const andExpr = () => {
       let left = unary();
@@ -557,15 +562,15 @@
 
   // How to draw the K maps of an n input function, one map or two for five inputs
   function kmapLayout(n) {
-    const splits = { 1: [0, 1], 2: [1, 1], 3: [1, 2], 4: [2, 2], 5: [2, 2] };
+    const splits = { 1: [0, 1], 2: [1, 1], 3: [1, 2], 4: [2, 2], 5: [2, 2], 6: [2, 2] };
     const [rowVars, colVars] = splits[n];
     const maps = [];
-    const count = n === 5 ? 2 : 1;
-    const lead = n === 5 ? 1 : 0;
-    for (let m = 0; m < count; m++) {
+    // Inputs beyond four pick one of several 4 by 4 maps, two maps for five inputs and four for six
+    const lead = Math.max(0, n - 4);
+    for (let m = 0; m < 1 << lead; m++) {
       const rows = gray(rowVars);
       const cols = gray(colVars);
-      const cell = (ri, ci) => (m << (n - 1)) * lead + (rows[ri] << colVars) + cols[ci];
+      const cell = (ri, ci) => (lead ? m << 4 : 0) + (rows[ri] << colVars) + cols[ci];
       maps.push({ fixed: lead ? m : null, rows, cols, rowVars, colVars, cell });
     }
     return { maps, rowVars, colVars, lead };

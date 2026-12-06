@@ -24,7 +24,7 @@ int literal_count(const Implicant& imp, int n) {
     return n - popcount(imp.dash);
 }
 
-Vec<Implicant> prime_implicants(int n, uint32_t on, uint32_t dc) {
+Vec<Implicant> prime_implicants(int n, uint64_t on, uint64_t dc) {
     // Start with one implicant per row that is 1 or dont care
     HashSet<Implicant> current;
     for (int row : rows_of(on | dc)) {
@@ -145,7 +145,7 @@ static bool cover_less(const Vec<Implicant>& a, const Vec<Implicant>& b, int n) 
     return a < b;
 }
 
-Vec<Implicant> petrick(int n, uint32_t on, const Vec<Implicant>& primes) {
+Vec<Implicant> petrick(int n, uint64_t on, const Vec<Implicant>& primes) {
     Vec<int> rows = rows_of(on);
     if (rows.empty()) {
         return Vec<Implicant>();
@@ -225,7 +225,7 @@ Vec<Implicant> petrick(int n, uint32_t on, const Vec<Implicant>& primes) {
     return best;
 }
 
-Vec<Implicant> sop_terms(int n, uint32_t on, uint32_t dc) {
+Vec<Implicant> sop_terms(int n, uint64_t on, uint64_t dc) {
     return petrick(n, on, prime_implicants(n, on, dc));
 }
 

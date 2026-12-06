@@ -10,7 +10,7 @@ bool is_morph_kind(Kind kind) {
     return kind == NAND || kind == NOR || kind == XOR;
 }
 
-uint32_t gate_value(Kind kind, uint32_t x, uint32_t y, uint32_t full) {
+uint64_t gate_value(Kind kind, uint64_t x, uint64_t y, uint64_t full) {
     switch (kind) {
         case AND:
             return x & y;
@@ -28,21 +28,21 @@ uint32_t gate_value(Kind kind, uint32_t x, uint32_t y, uint32_t full) {
     throw std::runtime_error("unknown gate kind");
 }
 
-Vec<uint32_t> signal_values(const Circuit& c, int n) {
-    uint32_t full = full_mask(n);
-    Vec<uint32_t> values;
+Vec<uint64_t> signal_values(const Circuit& c, int n) {
+    uint64_t full = full_mask(n);
+    Vec<uint64_t> values;
     values.reserve(n + c.gates.size());
     for (int i = 0; i < n; i++) {
         values.push(var_mask(i, n));
     }
     for (const Gate& g : c.gates) {
-        uint32_t y = g.b == NO_INPUT ? 0 : values[g.b];
+        uint64_t y = g.b == NO_INPUT ? 0 : values[g.b];
         values.push(gate_value(g.kind, values[g.a], y, full));
     }
     return values;
 }
 
-uint32_t signal_mask(const Vec<uint32_t>& values, int sid, int n) {
+uint64_t signal_mask(const Vec<uint64_t>& values, int sid, int n) {
     if (sid == CONST0) {
         return 0;
     }
@@ -52,9 +52,9 @@ uint32_t signal_mask(const Vec<uint32_t>& values, int sid, int n) {
     return values[sid];
 }
 
-Vec<uint32_t> simulate(const Circuit& c, int n) {
-    Vec<uint32_t> values = signal_values(c, n);
-    Vec<uint32_t> out;
+Vec<uint64_t> simulate(const Circuit& c, int n) {
+    Vec<uint64_t> values = signal_values(c, n);
+    Vec<uint64_t> out;
     for (int sid : c.outputs) {
         out.push(signal_mask(values, sid, n));
     }
@@ -65,10 +65,10 @@ bool matches(const Circuit& c, const Spec& spec) {
     if (c.outputs.size() != spec.outputs.size()) {
         return false;
     }
-    Vec<uint32_t> got = simulate(c, spec.n());
-    uint32_t full = full_mask(spec.n());
+    Vec<uint64_t> got = simulate(c, spec.n());
+    uint64_t full = full_mask(spec.n());
     for (int k = 0; k < spec.outputs.size(); k++) {
-        uint32_t care = full & ~spec.dc[k];
+        uint64_t care = full & ~spec.dc[k];
         if ((got[k] ^ spec.on[k]) & care) {
             return false;
         }

@@ -47,7 +47,7 @@ test("minterm and maxterm notation", () => {
 });
 
 test("limits and bad rows are reported", () => {
-  assert.match(L.parseDefinitions("F = A&B&C&D&E&G\n").errors[0].message, /at most 5/);
+  assert.match(L.parseDefinitions("F = A&B&C&D&E&G&H\n").errors[0].message, /at most 6/);
   assert.match(L.parseDefinitions("inputs A B\nF = m(4)\n").errors[0].message, /row 4 does not exist/);
   assert.match(L.parseDefinitions("B = A & B\n").errors[0].message, /both an input and an output/);
 });
@@ -80,14 +80,14 @@ test("composing reports clashes and limits", () => {
   const half = { id: "h", spec: { inputs: ["A", "B"], outputs: ["S", "C"], on: { S: [1, 2], C: [3] }, dc: { S: [], C: [] }, exprs: {} } };
   const blocks = [0, 1, 2].map(() => ({ id: "h", inputs: {}, outputs: {}, skip: {} }));
   assert.match(L.compose(blocks, [half]).errors[0], /used by two blocks/);
-  const many = [0, 1, 2].map((k) => ({ id: "h", inputs: { A: `A${k}`, B: `B${k}` }, outputs: { S: `S${k}`, C: `C${k}` }, skip: {} }));
+  const many = [0, 1, 2, 3, 4].map((k) => ({ id: "h", inputs: { A: `A${k}`, B: `B${k}` }, outputs: { S: `S${k}`, C: `C${k}` }, skip: {} }));
   const errors = L.compose(many, [half]).errors.join(" ");
-  assert.match(errors, /6 shared inputs/);
-  assert.match(errors, /6 outputs/);
+  assert.match(errors, /10 shared inputs/);
+  assert.match(errors, /10 outputs/);
 });
 
 test("K map cells follow Gray code and cover the whole table once", () => {
-  for (let n = 1; n <= 5; n++) {
+  for (let n = 1; n <= 6; n++) {
     const lay = L.kmapLayout(n);
     const seen = [];
     for (const m of lay.maps) {
@@ -123,4 +123,24 @@ test("guide steps put chips in column order and finish with a test", () => {
   assert.equal(steps[4].kind, "wire");
   assert.match(steps[4].text, /Power wire GND/);
   assert.equal(steps[steps.length - 1].kind, "test");
+});
+
+test("truth tables arrive as hex text and 64 rows read exactly", () => {
+  assert.equal(L.maskBit("6", 1), 1);
+  assert.equal(L.maskBit("6", 0), 0);
+  assert.equal(L.maskBit("6", 40), 0);
+  const top = "8000000000000000";
+  assert.equal(L.maskBit(top, 63), 1);
+  assert.equal(L.maskBit(top, 62), 0);
+  assert.equal(L.maskBit(6, 2), 1);
+});
+
+test("six inputs give four K maps with the first two inputs fixed", () => {
+  const lay = L.kmapLayout(6);
+  assert.equal(lay.maps.length, 4);
+  assert.equal(lay.lead, 2);
+  assert.equal(lay.maps[3].cell(0, 0), 48);
+  const { errors } = L.parseDefinitions("Y = A ^ B ^ C ^ D ^ E ^ F\n");
+  assert.deepEqual(errors, []);
+  assert.match(L.parseDefinitions("Y = A ^ B ^ C ^ D ^ E ^ F ^ G\n").errors[0].message, /at most 6/);
 });

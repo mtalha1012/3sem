@@ -51,9 +51,14 @@ def main():
     scripts = sorted((ROOT / "scripts").glob("*.py"))
     for path in scripts:
         problems += file_problems(path, "#")
+    # The page scripts of both studios and their tests follow the same rules
+    pages = [ROOT / "ai" / "bbopt" / "studio" / "static", ROOT / "dsa" / "ui", ROOT / "cn" / "studio" / "static", ROOT / "ai" / "tests"]
+    scripts_js = sorted(p for folder in pages if folder.exists() for p in folder.glob("*.js"))
+    for path in scripts_js:
+        problems += file_problems(path, "//")
     for line in problems:
         print(line)
-    print(f"checked {len(files) + 1 + len(scripts)} files, {len(problems)} problems")
+    print(f"checked {len(files) + 1 + len(scripts) + len(scripts_js)} files, {len(problems)} problems")
     sys.exit(1 if problems else 0)
 
 

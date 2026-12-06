@@ -157,7 +157,7 @@ def result_json(b: Build, cat: Catalog, opts: dict, trace: dict, seconds: float)
     c, p, w, spec = b.circuit, b.placement, b.wiring, b.spec
     names = signal_names(c, spec)
     values = signal_values(c, spec.n)
-    signals = [{"id": sid, "name": names[sid], "mask": signal_mask(values, sid, spec.n)}
+    signals = [{"id": sid, "name": names[sid], "mask": format(signal_mask(values, sid, spec.n), "x")}
                for sid in range(c.n_inputs + len(c.gates))]
     slots = []
     for gi in range(len(c.gates)):
@@ -235,7 +235,7 @@ def handle(method: str, target: str, body: str) -> tuple[int, object]:
     query = dict(parse_qsl(url.query))
     route = (method, url.path)
     if route == ("GET", "/api/info"):
-        info = {"engine": ENGINE, "limits": {"inputs": 5, "outputs": 4},
+        info = {"engine": ENGINE, "limits": {"inputs": 6, "outputs": 8},
                 **catalog_json(parse_catalog(DEFAULT_CATALOG_TEXT)), "catalog_text": DEFAULT_CATALOG_TEXT,
                 "gates": GATES, "improve": IMPROVE, "modes": MODES}
         return 200, info

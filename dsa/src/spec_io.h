@@ -117,15 +117,15 @@ private:
 
 // Hooks that turn an expression into its truth table
 struct MaskHooks {
-    using Value = uint32_t;
+    using Value = uint64_t;
     int n;
-    uint32_t full;
+    uint64_t full;
 
     explicit MaskHooks(int inputs) : n(inputs), full(full_mask(inputs)) {}
-    uint32_t constant(bool bit) { return bit ? full : 0; }
-    uint32_t var(int i) { return var_mask(i, n); }
-    uint32_t op_not(uint32_t x) { return full & ~x; }
-    uint32_t op(Kind kind, uint32_t x, uint32_t y) {
+    uint64_t constant(bool bit) { return bit ? full : 0; }
+    uint64_t var(int i) { return var_mask(i, n); }
+    uint64_t op_not(uint64_t x) { return full & ~x; }
+    uint64_t op(Kind kind, uint64_t x, uint64_t y) {
         if (kind == AND) {
             return x & y;
         }
@@ -137,7 +137,7 @@ struct MaskHooks {
 };
 
 // Turn an expression into its truth table mask
-uint32_t parse_expr(const std::string& text, const Vec<std::string>& inputs);
+uint64_t parse_expr(const std::string& text, const Vec<std::string>& inputs);
 
 // Build a Spec from the text of a circuit file
 Spec parse_spec(const Vec<std::string>& lines);

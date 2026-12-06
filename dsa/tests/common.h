@@ -16,7 +16,7 @@ inline Vec<std::string> ten_circuits() {
 
 // A small spec written out in a test, every output given as minterms
 inline Spec make_spec(const std::string& name, const Vec<std::string>& inputs, const Vec<std::string>& outputs,
-                      const Vec<uint32_t>& on, const Vec<uint32_t>& dc) {
+                      const Vec<uint64_t>& on, const Vec<uint64_t>& dc) {
     Spec s;
     s.name = name;
     s.inputs = inputs;
