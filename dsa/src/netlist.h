@@ -11,16 +11,16 @@
 bool is_morph_kind(Kind kind);
 
 // Work out the truth table of one gate from its input tables
-uint32_t gate_value(Kind kind, uint32_t x, uint32_t y, uint32_t full);
+uint64_t gate_value(Kind kind, uint64_t x, uint64_t y, uint64_t full);
 
 // Truth table of every signal, inputs first then one per gate
-Vec<uint32_t> signal_values(const Circuit& c, int n);
+Vec<uint64_t> signal_values(const Circuit& c, int n);
 
 // Truth table of one output signal id
-uint32_t signal_mask(const Vec<uint32_t>& values, int sid, int n);
+uint64_t signal_mask(const Vec<uint64_t>& values, int sid, int n);
 
 // Truth table of every output, in output order
-Vec<uint32_t> simulate(const Circuit& c, int n);
+Vec<uint64_t> simulate(const Circuit& c, int n);
 
 // True when the circuit gives the right output on every row that is not a dont care
 bool matches(const Circuit& c, const Spec& spec);

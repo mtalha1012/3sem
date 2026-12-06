@@ -28,13 +28,13 @@ Vec<int> covered_rows(const Implicant& imp, int n);
 int literal_count(const Implicant& imp, int n);
 
 // Quine McCluskey, find every prime implicant of the function, sorted
-Vec<Implicant> prime_implicants(int n, uint32_t on, uint32_t dc);
+Vec<Implicant> prime_implicants(int n, uint64_t on, uint64_t dc);
 
 // Petrick method, pick the smallest set of primes that covers every 1 row
-Vec<Implicant> petrick(int n, uint32_t on, const Vec<Implicant>& primes);
+Vec<Implicant> petrick(int n, uint64_t on, const Vec<Implicant>& primes);
 
 // Minimal sum of products terms for one output
-Vec<Implicant> sop_terms(int n, uint32_t on, uint32_t dc);
+Vec<Implicant> sop_terms(int n, uint64_t on, uint64_t dc);
 
 // Minimized AND OR NOT circuit made of two input gates
 Circuit sop_circuit(const Spec& spec);

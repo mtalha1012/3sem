@@ -100,6 +100,17 @@ StudioOptions read_options(const HashMap<std::string, std::string>& query) {
     return o;
 }
 
+std::string mask_hex(uint64_t mask) {
+    const char* digits = "0123456789abcdef";
+    std::string text;
+    // Take four bits at a time from the low end, and zero still gives one digit
+    do {
+        text.insert(text.begin(), digits[mask & 0xF]);
+        mask >>= 4;
+    } while (mask != 0);
+    return text;
+}
+
 bool split_body(const std::string& body, std::string& circuit, std::string& catalog) {
     size_t start = 0;
     while (start < body.size()) {
@@ -446,16 +457,16 @@ static void write_circuit(JsonWriter& w, const Circuit& c, const Spec& spec) {
     w.end_object();
 }
 
-// Every signal with its readable name and its truth table as a number
+// Every signal with its readable name and its truth table as hex text
 static void write_signals(JsonWriter& w, const Circuit& c, const Spec& spec) {
     HashMap<int, std::string> names = signal_names(c, spec);
-    Vec<uint32_t> values = signal_values(c, spec.n());
+    Vec<uint64_t> values = signal_values(c, spec.n());
     w.begin_array();
     for (int sid = 0; sid < c.n_inputs + c.gates.size(); sid++) {
         w.begin_object();
         w.int_field("id", sid);
         w.string_field("name", names.get(sid));
-        w.int_field("mask", signal_mask(values, sid, spec.n()));
+        w.string_field("mask", mask_hex(signal_mask(values, sid, spec.n())));
         w.end_object();
     }
     w.end_array();
@@ -662,8 +673,8 @@ static std::string info_json(const StudioPaths& paths) {
     w.string_field("engine", ENGINE);
     w.key("limits");
     w.begin_object();
-    w.int_field("inputs", 5);
-    w.int_field("outputs", 4);
+    w.int_field("inputs", 6);
+    w.int_field("outputs", 8);
     w.end_object();
     write_catalog_fields(w, parse_catalog(catalog_text));
     w.string_field("catalog_text", catalog_text);

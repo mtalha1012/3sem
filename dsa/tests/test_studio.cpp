@@ -467,13 +467,50 @@ TEST(solve_result_has_every_part) {
 TEST(signal_masks_match_the_spec) {
     JsonValue r = parse_json(ask("POST", "/api/solve?gates=sop", HALF_ADDER).body);
     int s_id = static_cast<int>(r.get("circuit").get("outputs").get("S").num);
-    double mask = -1;
+    std::string mask;
     for (const JsonValue& sig : r.get("signals").items) {
+        // Every mask is hex text, because a browser cannot hold 64 bits in a number
+        CHECK(sig.get("mask").type == 's');
         if (static_cast<int>(sig.get("id").num) == s_id) {
-            mask = sig.get("mask").num;
+            mask = sig.get("mask").text;
         }
     }
-    CHECK_EQ(mask, 6.0);
+    CHECK_EQ(mask, std::string("6"));
+}
+
+TEST(mask_hex_is_lowercase_without_a_prefix) {
+    CHECK_EQ(mask_hex(0), std::string("0"));
+    CHECK_EQ(mask_hex(240), std::string("f0"));
+    CHECK_EQ(mask_hex(0xABCull), std::string("abc"));
+    CHECK_EQ(mask_hex(0xFFFFFFFFFFFFFFFFull), std::string("ffffffffffffffff"));
+}
+
+TEST(six_input_parity_builds_with_two_chips) {
+    std::string body = "name parity6\ninputs A B C D E F\noutputs P\nexpr P = A ^ B ^ C ^ D ^ E ^ F\n";
+    HttpResponse answer = ask("POST", "/api/solve?gates=formula&time=5", body);
+    CHECK_EQ(answer.status, 200);
+    JsonValue r = parse_json(answer.body);
+    CHECK(r.get("verified").type == 'b' && r.get("verified").flag);
+    // Five XOR gates fit on two 7486 chips
+    CHECK_EQ(r.get("chips").size(), 2);
+    int p_id = static_cast<int>(r.get("circuit").get("outputs").get("P").num);
+    std::string mask;
+    for (const JsonValue& sig : r.get("signals").items) {
+        if (static_cast<int>(sig.get("id").num) == p_id) {
+            mask = sig.get("mask").text;
+        }
+    }
+    // The table needs all 64 rows, so the top half must be there too
+    CHECK_EQ(mask, std::string("6996966996696996"));
+}
+
+TEST(seven_inputs_or_nine_outputs_are_400) {
+    HttpResponse wide = ask("POST", "/api/parse", "name x\ninputs A B C D E F G\noutputs P\nexpr P = A\n");
+    CHECK_EQ(wide.status, 400);
+    CHECK(parse_json(wide.body).get("error").text.find("a circuit needs 1 to 6 inputs") != std::string::npos);
+    HttpResponse tall = ask("POST", "/api/parse", "name x\ninputs A\noutputs P Q R S T U V W X\n");
+    CHECK_EQ(tall.status, 400);
+    CHECK(parse_json(tall.body).get("error").text.find("a circuit needs 1 to 8 outputs") != std::string::npos);
 }
 
 TEST(best_records_every_candidate) {
@@ -534,8 +571,8 @@ TEST(library_lists_the_ten_circuits) {
 TEST(info_lists_chips_and_methods) {
     JsonValue info = parse_json(ask("GET", "/api/info").body);
     CHECK_EQ(info.get("engine").text, std::string("cpp"));
-    CHECK_EQ(info.get("limits").get("inputs").num, 5.0);
-    CHECK_EQ(info.get("limits").get("outputs").num, 4.0);
+    CHECK_EQ(info.get("limits").get("inputs").num, 6.0);
+    CHECK_EQ(info.get("limits").get("outputs").num, 8.0);
     Vec<std::string> parts;
     for (const JsonValue& c : info.get("chips").items) {
         parts.push(c.get("part").text);

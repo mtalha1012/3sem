@@ -37,14 +37,14 @@ TEST(simulate_half_adder) {
     Builder b(2);
     int s = b.gate(XOR, 0, 1);
     int c = b.gate(AND, 0, 1);
-    CHECK(simulate(b.circuit(Vec<int>{s, c}), 2) == (Vec<uint32_t>{0x6, 0x8}));
+    CHECK(simulate(b.circuit(Vec<int>{s, c}), 2) == (Vec<uint64_t>{0x6, 0x8}));
 }
 
 TEST(simulate_constants) {
     Circuit c;
     c.n_inputs = 2;
     c.outputs = {CONST0, CONST1};
-    CHECK(simulate(c, 2) == (Vec<uint32_t>{0, 0xF}));
+    CHECK(simulate(c, 2) == (Vec<uint64_t>{0, 0xF}));
 }
 
 TEST(matches_ignores_dont_cares) {
@@ -104,7 +104,7 @@ TEST(majority_primes) {
 }
 
 TEST(petrick_cyclic_needs_three_terms) {
-    uint32_t on = mask_from_rows(Vec<int>{0, 1, 2, 5, 6, 7});
+    uint64_t on = mask_from_rows(Vec<int>{0, 1, 2, 5, 6, 7});
     CHECK_EQ(petrick(3, on, prime_implicants(3, on, 0)).size(), 3);
 }
 
@@ -118,8 +118,8 @@ TEST(sop_canonical_and_formula_are_correct) {
 }
 
 TEST(dont_cares_shrink_cover) {
-    uint32_t on = mask_from_rows(Vec<int>{1, 3});
-    uint32_t dc = mask_from_rows(Vec<int>{5, 7});
+    uint64_t on = mask_from_rows(Vec<int>{1, 3});
+    uint64_t dc = mask_from_rows(Vec<int>{5, 7});
     CHECK(petrick(3, on, prime_implicants(3, on, dc)) == (Vec<Implicant>{Implicant{1, 6}}));
 }
 
