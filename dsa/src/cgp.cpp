@@ -125,9 +125,9 @@ Circuit decode(const Genome& genome) {
 }
 
 // Check every output of the genome against the spec using bit masks
-static bool correct(const Genome& genome, const Vec<uint32_t>& on, const Vec<uint32_t>& care, Vec<uint32_t>& values) {
+static bool correct(const Genome& genome, const Vec<uint64_t>& on, const Vec<uint64_t>& care, Vec<uint64_t>& values) {
     int n = genome.n;
-    uint32_t full = full_mask(n);
+    uint64_t full = full_mask(n);
     values.resize(n + genome.nodes.size(), 0);
     for (int i = 0; i < n; i++) {
         values[i] = var_mask(i, n);
@@ -141,7 +141,7 @@ static bool correct(const Genome& genome, const Vec<uint32_t>& on, const Vec<uin
     }
     for (int k = 0; k < genome.outs.size(); k++) {
         int sid = genome.outs[k];
-        uint32_t got = sid == CONST0 ? 0 : (sid == CONST1 ? full : values[sid]);
+        uint64_t got = sid == CONST0 ? 0 : (sid == CONST1 ? full : values[sid]);
         if ((got ^ on[k]) & care[k]) {
             return false;
         }
@@ -166,14 +166,14 @@ CgpResult cgp_optimize(const Spec& spec, const Catalog& cat, const Circuit& seed
     double began = now_seconds();
     Rng rng(static_cast<uint32_t>(opt.rng_seed));
     Genome parent = encode(prune(seed_circuit), rng);
-    uint32_t full = full_mask(spec.n());
-    Vec<uint32_t> on;
-    Vec<uint32_t> care;
+    uint64_t full = full_mask(spec.n());
+    Vec<uint64_t> on;
+    Vec<uint64_t> care;
     for (int k = 0; k < spec.outputs.size(); k++) {
         on.push(spec.on[k]);
         care.push(full & ~spec.dc[k]);
     }
-    Vec<uint32_t> values;
+    Vec<uint64_t> values;
     if (!correct(parent, on, care, values)) {
         throw std::runtime_error("the seed circuit is not correct");
     }

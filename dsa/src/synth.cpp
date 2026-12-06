@@ -17,7 +17,7 @@ struct Node {
     int parent = -1;
     Gate gate;
     // Truth table of the signal the newest gate drives
-    uint32_t mask = 0;
+    uint64_t mask = 0;
     // Gates of each kind, in Kind order
     uint8_t counts[KIND_COUNT] = {0, 0, 0, 0, 0, 0};
     // Bit i is set when signal i feeds a later gate
@@ -112,7 +112,7 @@ public:
     }
 
     // Bit mask of the outputs that this truth table gives correctly
-    uint32_t outputs_matched(uint32_t mask) const {
+    uint32_t outputs_matched(uint64_t mask) const {
         uint32_t bits = 0;
         for (int j = 0; j < on_.size(); j++) {
             if (((mask ^ on_[j]) & care_[j]) == 0) {
@@ -123,7 +123,7 @@ public:
     }
 
     // Truth table of every signal of a node, inputs first
-    void masks_of(int index, Vec<uint32_t>& masks) const {
+    void masks_of(int index, Vec<uint64_t>& masks) const {
         int depth = nodes[index].depth;
         masks.resize(n_ + depth);
         for (int i = 0; i < n_; i++) {
@@ -156,7 +156,7 @@ public:
     }
 
     // Gates still needed at least, from missing outputs and gates nobody uses yet
-    int gates_needed(const Node& node, const Vec<uint32_t>& masks) const {
+    int gates_needed(const Node& node, const Vec<uint64_t>& masks) const {
         int missing = on_.size() - popcount(node.present);
         int dangling = 0;
         for (int sid = n_; sid < masks.size(); sid++) {
@@ -178,15 +178,15 @@ public:
     }
 
     // How many output rows are still wrong, used only to break ties
-    int wrong_rows(const Node& node, const Vec<uint32_t>& masks) const {
+    int wrong_rows(const Node& node, const Vec<uint64_t>& masks) const {
         int total = 0;
         for (int j = 0; j < on_.size(); j++) {
             if ((node.present >> j) & 1) {
                 continue;
             }
             int best = -1;
-            for (uint32_t m : masks) {
-                uint32_t diff = (m ^ on_[j]) & care_[j];
+            for (uint64_t m : masks) {
+                uint64_t diff = (m ^ on_[j]) & care_[j];
                 int a = popcount(diff);
                 int b = popcount(care_[j] & ~diff);
                 int d = a < b ? a : b;
@@ -200,7 +200,7 @@ public:
     }
 
     // Heap key for a node, depends on the strategy
-    Entry priority(const Node& node, double h, const Vec<uint32_t>& masks) const {
+    Entry priority(const Node& node, double h, const Vec<uint64_t>& masks) const {
         Entry e;
         if (strategy_ == "astar") {
             e.p0 = node.g + h;
@@ -218,7 +218,7 @@ public:
     }
 
     // Every state one gate away, in the same order as the Python generator
-    void children(int index, const Vec<uint32_t>& masks, Vec<Node>& out) {
+    void children(int index, const Vec<uint64_t>& masks, Vec<Node>& out) {
         out.clear();
         int count = masks.size();
         for (int ki = 0; ki < KIND_COUNT; ki++) {
@@ -236,9 +236,9 @@ public:
     }
 
     // Add the state with one more gate, unless its truth table is constant or already present
-    void add_child(int index, const Vec<uint32_t>& masks, Kind kind, int a, int b, Vec<Node>& out) {
-        uint32_t y = b == NO_INPUT ? 0 : masks[b];
-        uint32_t mask = gate_value(kind, masks[a], y, full_);
+    void add_child(int index, const Vec<uint64_t>& masks, Kind kind, int a, int b, Vec<Node>& out) {
+        uint64_t y = b == NO_INPUT ? 0 : masks[b];
+        uint64_t mask = gate_value(kind, masks[a], y, full_);
         if (mask == 0 || mask == full_ || masks.contains(mask)) {
             return;
         }
@@ -263,14 +263,14 @@ public:
 
     // Turn a goal state into a circuit
     Circuit to_circuit(int index) const {
-        Vec<uint32_t> masks;
+        Vec<uint64_t> masks;
         masks_of(index, masks);
         Circuit c;
         c.n_inputs = n_;
         c.gates = gates_of(index);
         for (int j = 0; j < on_.size(); j++) {
-            uint32_t on = on_[j];
-            uint32_t care = care_[j];
+            uint64_t on = on_[j];
+            uint64_t care = care_[j];
             if ((on & care) == 0) {
                 c.outputs.push(CONST0);
             } else if (((on | ~care) & full_) == full_) {
@@ -294,15 +294,15 @@ private:
     std::string strategy_;
     bool morph_;
     int n_;
-    uint32_t full_;
-    Vec<uint32_t> on_;
-    Vec<uint32_t> care_;
+    uint64_t full_;
+    Vec<uint64_t> on_;
+    Vec<uint64_t> care_;
     HashMap<int, BillInfo> cache_;
 };
 
 // The visited key, the sorted gate masks then the kind counts
-static Vec<uint32_t> visit_key(const Node& node, const Vec<uint32_t>& masks, int n) {
-    Vec<uint32_t> key;
+static Vec<uint64_t> visit_key(const Node& node, const Vec<uint64_t>& masks, int n) {
+    Vec<uint64_t> key;
     for (int sid = n; sid < masks.size(); sid++) {
         key.push(masks[sid]);
     }
@@ -318,7 +318,7 @@ class Visited {
 public:
     explicit Visited(bool linear) : linear_(linear) {}
 
-    const double* find(const Vec<uint32_t>& key) const {
+    const double* find(const Vec<uint64_t>& key) const {
         if (!linear_) {
             return map_.find(key);
         }
@@ -330,7 +330,7 @@ public:
         return nullptr;
     }
 
-    void put(const Vec<uint32_t>& key, double g) {
+    void put(const Vec<uint64_t>& key, double g) {
         if (!linear_) {
             map_.put(key, g);
             return;
@@ -347,8 +347,8 @@ public:
 
 private:
     bool linear_;
-    HashMap<Vec<uint32_t>, double> map_;
-    Vec<Vec<uint32_t>> keys_;
+    HashMap<Vec<uint64_t>, double> map_;
+    Vec<Vec<uint64_t>> keys_;
     Vec<double> costs_;
 };
 
@@ -360,7 +360,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
     double began = now_seconds();
     GateSearch search(spec, cat, opt.strategy, opt.morph);
     int root = search.start();
-    Vec<uint32_t> masks;
+    Vec<uint64_t> masks;
     search.masks_of(root, masks);
     long long tie = 0;
     MinHeap<Entry> frontier;
@@ -370,7 +370,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
     first.node = root;
     frontier.push(first);
     Visited best_g(opt.linear_visited);
-    HashSet<Vec<uint32_t>> found_keys;
+    HashSet<Vec<uint64_t>> found_keys;
     SynthResult r;
     Vec<Circuit> found;
     bool have_best = false;
@@ -381,7 +381,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
     int max_frontier = 1;
     bool timed_out = false;
     Vec<Node> kids;
-    Vec<uint32_t> child_masks;
+    Vec<uint64_t> child_masks;
     while (!frontier.empty()) {
         if (expanded % 128 == 0 && now_seconds() - began > opt.time_limit) {
             timed_out = true;
@@ -405,7 +405,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
             continue;
         }
         if (needed == 0) {
-            Vec<uint32_t> key = masks;
+            Vec<uint64_t> key = masks;
             sort_vec(key);
             if (!found_keys.insert(key)) {
                 continue;
@@ -442,7 +442,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
             if (have_best && cf > best_cost + 1e-9) {
                 continue;
             }
-            Vec<uint32_t> key = visit_key(child, child_masks, search.n());
+            Vec<uint64_t> key = visit_key(child, child_masks, search.n());
             const double* old = best_g.find(key);
             if (old != nullptr && *old <= child.g) {
                 continue;

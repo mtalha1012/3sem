@@ -449,7 +449,7 @@ static void write_circuit(JsonWriter& w, const Circuit& c, const Spec& spec) {
 // Every signal with its readable name and its truth table as a number
 static void write_signals(JsonWriter& w, const Circuit& c, const Spec& spec) {
     HashMap<int, std::string> names = signal_names(c, spec);
-    Vec<uint32_t> values = signal_values(c, spec.n());
+    Vec<uint64_t> values = signal_values(c, spec.n());
     w.begin_array();
     for (int sid = 0; sid < c.n_inputs + c.gates.size(); sid++) {
         w.begin_object();

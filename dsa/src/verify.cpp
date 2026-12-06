@@ -32,7 +32,7 @@ struct BoardGate {
 VerifyResult verify(const Spec& spec, const Placement& p, const Wiring& w, const Catalog& cat) {
     VerifyResult r;
     int n = spec.n();
-    uint32_t full = full_mask(n);
+    uint64_t full = full_mask(n);
 
     // Step 1, no hole holds two things and no strip holds more than five
     Vec<Hole> holes;
@@ -185,7 +185,7 @@ VerifyResult verify(const Spec& spec, const Placement& p, const Wiring& w, const
     }
 
     // Step 5, simulate every input row at once with bit masks
-    HashMap<int, uint32_t> value;
+    HashMap<int, uint64_t> value;
     value.put(vcc, full);
     value.put(gnd, 0);
     for (int net : switch_net.keys()) {
@@ -193,14 +193,14 @@ VerifyResult verify(const Spec& spec, const Placement& p, const Wiring& w, const
     }
     for (int k : order) {
         const BoardGate& g = gates[k];
-        uint32_t x = value.get_or(g.ins[0], 0);
-        uint32_t y = g.ins.size() > 1 ? value.get_or(g.ins[1], 0) : 0;
+        uint64_t x = value.get_or(g.ins[0], 0);
+        uint64_t y = g.ins.size() > 1 ? value.get_or(g.ins[1], 0) : 0;
         value.put(g.out, gate_value(g.kind, x, y, full));
     }
     for (int k = 0; k < spec.outputs.size(); k++) {
-        uint32_t got = value.get_or(dsu.find(strip_number(p.io_strip.get(spec.outputs[k]))), 0);
-        uint32_t care = full & ~spec.dc[k];
-        uint32_t wrong = (got ^ spec.on[k]) & care;
+        uint64_t got = value.get_or(dsu.find(strip_number(p.io_strip.get(spec.outputs[k]))), 0);
+        uint64_t care = full & ~spec.dc[k];
+        uint64_t wrong = (got ^ spec.on[k]) & care;
         if (wrong != 0) {
             std::string rows;
             int shown = 0;

@@ -38,7 +38,7 @@ Vec<std::string> tokenize(const std::string& raw) {
     return tokens;
 }
 
-uint32_t parse_expr(const std::string& text, const Vec<std::string>& inputs) {
+uint64_t parse_expr(const std::string& text, const Vec<std::string>& inputs) {
     Vec<std::string> tokens = tokenize(text);
     MaskHooks hooks(inputs.size());
     ExprParser<MaskHooks> parser(tokens, inputs, hooks);

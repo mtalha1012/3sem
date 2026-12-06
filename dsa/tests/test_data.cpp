@@ -19,6 +19,21 @@ TEST(full_mask_five_inputs) {
     CHECK_EQ(full_mask(5), 0xFFFFFFFFu);
 }
 
+TEST(full_mask_six_inputs_sets_all_64_bits) {
+    CHECK_EQ(full_mask(6), 0xFFFFFFFFFFFFFFFFull);
+    CHECK_EQ(popcount(full_mask(6)), 64);
+    // The first input is 1 on the top half of the 64 rows
+    CHECK_EQ(var_mask(0, 6), 0xFFFFFFFF00000000ull);
+    CHECK_EQ(var_mask(5, 6), 0xAAAAAAAAAAAAAAAAull);
+    CHECK(rows_of(mask_from_rows(Vec<int>{0, 40, 63})) == (Vec<int>{0, 40, 63}));
+}
+
+TEST(six_input_parity_expr_has_the_high_rows) {
+    Vec<std::string> names = {"A", "B", "C", "D", "E", "F"};
+    CHECK_EQ(parse_expr("A ^ B ^ C ^ D ^ E ^ F", names), 0x6996966996696996ull);
+    CHECK_EQ(parse_expr("!A", names), 0x00000000FFFFFFFFull);
+}
+
 TEST(rows_round_trip) {
     CHECK_EQ(mask_from_rows(Vec<int>{1, 2, 4, 7}), 0x96u);
     CHECK(rows_of(0x96) == (Vec<int>{1, 2, 4, 7}));
