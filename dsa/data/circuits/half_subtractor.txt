@@ -1,0 +1,6 @@
+# Half subtractor, works out A minus B
+name half_subtractor
+inputs A B
+outputs D Bout
+expr D = A ^ B
+expr Bout = !A & B

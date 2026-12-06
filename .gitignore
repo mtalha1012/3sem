@@ -5,3 +5,6 @@ ai/results/
 build/
 *.egg-info/
 .venv/
+dsa/out/
+dsa/results/
+cn/results/

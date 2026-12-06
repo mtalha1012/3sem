@@ -1,0 +1,6 @@
+# Full adder, adds two bits and a carry
+name full_adder
+inputs A B Cin
+outputs S Cout
+minterms S 1 2 4 7
+expr Cout = A&B | Cin&(A^B)

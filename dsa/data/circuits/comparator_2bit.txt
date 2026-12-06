@@ -1,0 +1,7 @@
+# Two bit comparator, A is A1 A0 and B is B1 B0
+name comparator_2bit
+inputs A1 A0 B1 B0
+outputs GT EQ LT
+expr GT = A1&!B1 | !(A1^B1)&A0&!B0
+expr EQ = !(A1^B1) & !(A0^B0)
+expr LT = !A1&B1 | !(A1^B1)&!A0&B0
