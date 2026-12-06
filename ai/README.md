@@ -49,7 +49,7 @@ python -m bbopt studio --precompute # saves the best build of the 10 test circui
 
 The page runs on the standard library web server and needs no internet. It offers:
 
-- Four ways to give a function: a truth table editor (click or type 0, 1, x, paste from a spreadsheet), expressions in file or textbook notation (`A'B + AB'`, `m(1,2) + d(3)`, `M(0,3)`), the 10 test circuits with their saved best builds, or several test circuits combined on one board with shared inputs.
+- Four ways to give a function: a truth table editor (click or type 0, 1, x, paste from a spreadsheet), expressions in file or textbook notation (`A'B + A B'`, `m(1,2) + d(3)`, `M(0,3)`, a term next to another means AND, letters run together are one name), the 10 test circuits with their saved best builds, or several test circuits combined on one board with shared inputs.
 - K-maps with the prime implicants and the chosen cover drawn as loops.
 - The board: flip the switches and the LEDs and wires show the logic levels. Hover a wire to trace its net, click a chip for its pin-out.
 - A schematic with every gate labelled by its chip and slot, the search story (every candidate, A*, CGP, placement, wiring, verification), a step by step build mode, and a compare view that runs several gate methods side by side.

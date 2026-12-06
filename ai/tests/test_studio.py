@@ -27,6 +27,14 @@ def test_bad_option_is_an_error():
         api.read_options({"time": "soon"})
 
 
+def test_long_curves_are_thinned_for_the_page():
+    values = list(range(1000))
+    thinned = api.thin(values)
+    assert len(thinned) == api.MAX_POINTS
+    assert thinned[0] == 0 and thinned[-1] == 999
+    assert api.thin([3, 2, 1]) == [3, 2, 1]
+
+
 def test_body_splits_off_a_catalog():
     circuit, catalog = api.split_body("name x\n@catalog\nwire 1 0 0 0\n")
     assert circuit == "name x\n"

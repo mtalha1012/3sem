@@ -134,9 +134,19 @@ static void write_ints(JsonWriter& w, const Vec<int>& items) {
     w.end_array();
 }
 static void write_numbers(JsonWriter& w, const Vec<double>& items) {
+    // A long curve keeps only evenly spaced points and the last one, enough for a chart
+    const int MAX_POINTS = 400;
+    int n = items.size();
     w.begin_array();
-    for (double item : items) {
-        w.number(item);
+    if (n <= MAX_POINTS) {
+        for (double item : items) {
+            w.number(item);
+        }
+    } else {
+        for (int k = 0; k < MAX_POINTS; k++) {
+            long long i = static_cast<long long>(k) * (n - 1) / (MAX_POINTS - 1);
+            w.number(items[static_cast<int>(i)]);
+        }
     }
     w.end_array();
 }

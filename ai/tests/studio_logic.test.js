@@ -11,8 +11,10 @@ test("operators bind in the file order, not then and then xor then or", () => {
 });
 
 test("textbook notation is accepted and written back in file form", () => {
-  const tree = L.parseExpr("A'B + (A+B)'".replace("A'B", "A'*B"));
+  const tree = L.parseExpr("A'B + (A+B)'");
   assert.equal(L.toFileExpr(tree), "!A&B | !(A | B)");
+  assert.equal(L.toFileExpr(L.parseExpr("A B' + (A+B)C")), "A&!B | (A | B)&C");
+  assert.equal(L.toFileExpr(L.parseExpr("AB")), "AB");
   assert.deepEqual(L.evaluate(L.parseExpr("~A ⊕ B"), ["A", "B"]), [1, 0, 0, 1]);
 });
 

@@ -61,6 +61,11 @@
     });
   }
 
+  // A number with the right word after it, like 1 LED or 3 LEDs
+  function count(n, one, many) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
   // Money with two decimals
   function pkr(x) {
     return `${x.toFixed(2)}`;
@@ -427,7 +432,7 @@
   function renderLibrary() {
     $("libList").innerHTML = S.library.map((x) => {
       const c = S.cache[x.id];
-      const best = c ? `<b>${pkr(c.cost.total)}</b>${c.chips.length} chips` : `<span class="muted">${x.cached ? "loading" : "not saved"}</span>`;
+      const best = c ? `<b>${pkr(c.cost.total)}</b>${count(c.chips.length, "chip", "chips")}` : `<span class="muted">${x.cached ? "loading" : "not saved"}</span>`;
       return `<button class="lib-item${S.libraryId === x.id ? " active" : ""}" data-id="${esc(x.id)}">
         <span class="t">${esc(x.id)}</span><span class="best">${best}</span>
         <span class="d">${esc(x.title)}</span>
@@ -654,7 +659,13 @@
     const n = r.spec.inputs.length;
     const colours = netColours(r);
     const out = [];
-    out.push(`<svg class="board-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}">`);
+    // Start zoomed on the columns the build uses, with a little board around them
+    const cols = r.chips.flatMap((c) => [c.col, c.col + 6]).concat(r.wires.flatMap((w) => w.path.map((h) => h[1])), r.io.map((x) => x.hole[1]));
+    const lo = Math.max(1, Math.min(...cols) - 3);
+    const hi = Math.min(63, Math.max(...cols) + 3);
+    const fitX = lo === 1 ? 0 : hx(lo) - 20;
+    const fitW = (hi === 63 ? W : hx(hi) + 20) - fitX;
+    out.push(`<svg class="board-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}" data-fit="${fitX} 0 ${fitW} ${H}">`);
     out.push(`<rect x="${MX - 30}" y="${MY - 30}" width="${W - 2 * MX + 60}" height="${H - 2 * MY + 60}" rx="10" fill="var(--board)" stroke="var(--board-edge)"/>`);
     out.push(`<rect x="${MX - 22}" y="${hy("e") + P * 0.45}" width="${W - 2 * MX + 44}" height="${P * 1.1}" rx="3" fill="var(--board-edge)" opacity="0.55"/>`);
     for (const [row, colour] of [["T+", "var(--vcc)"], ["T-", "#2f63c8"], ["B+", "var(--vcc)"], ["B-", "#2f63c8"]]) {
@@ -750,7 +761,8 @@
     }
     const W = Number(svg.dataset.w);
     const H = Number(svg.dataset.h);
-    const box = S.boxes[key] || { x: 0, y: 0, w: W, h: H };
+    const start = svg.dataset.fit ? svg.dataset.fit.split(" ").map(Number) : [0, 0, W, H];
+    const box = S.boxes[key] || { x: start[0], y: start[1], w: start[2], h: start[3] };
     S.boxes[key] = box;
     const apply = () => svg.setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.h}`);
     apply();
@@ -1010,8 +1022,8 @@
       col.forEach((sid, k) => { y[sid] = k; });
     }
     const tallest = Math.max(...columns.map((col) => col.length));
-    const GAP_Y = 64;
-    const GAP_X = 150;
+    const GAP_Y = 78;
+    const GAP_X = 112;
     const pos = {};
     columns.forEach((col, d) => {
       const offset = ((tallest - col.length) * GAP_Y) / 2;
@@ -1065,8 +1077,9 @@
       shapes.push(`<text class="lab" x="${p.x + 20}" y="${p.y + 28}" text-anchor="middle">${esc(label)}</text>`);
       shapes.push(`<text x="${p.x + 18}" y="${p.y + 4}" text-anchor="middle" font-size="9" style="fill:var(--ink-3)">${g.kind === "NOT" ? "" : esc(g.kind)}</text>`);
       const name = r.signals[sid].name;
-      if (!/^n\d+$/.test(name)) {
-        shapes.push(`<text x="${p.x + 54}" y="${p.y - 6}">${esc(name)}</text>`);
+      const lastColumn = p.x === 70 + lay.maxDepth * lay.GAP_X;
+      if (!/^n\d+$/.test(name) && !lastColumn) {
+        shapes.push(`<text x="${p.x + 50}" y="${p.y - 7}">${esc(name)}</text>`);
       }
       shapes.push("</g>");
     });
@@ -1301,9 +1314,9 @@
     const done = S.guideDone.size;
     const list = steps.map((s, i) => `<li class="${i === S.guideStep ? "cur" : ""}${S.guideDone.has(i) ? " done" : ""}" data-step="${i}"><input type="checkbox" data-done="${i}" ${S.guideDone.has(i) ? "checked" : ""} aria-label="Step ${i + 1} done"><span class="n">${i + 1}</span><span class="txt">${esc(s.text)}</span></li>`).join("");
     const opt = { labels: true, highlight: cur.holes, focusChip: cur.kind === "chip" ? cur.chip : null, focusWire: cur.kind === "wire" ? cur.wire : null };
-    view.innerHTML = `<div class="guide"><div class="guide-list"><div class="guide-head"><b>${done} of ${steps.length} steps done</b><div class="bar"><span style="width:${(100 * done) / steps.length}%"></span></div></div><ol class="steps" id="guideSteps">${list}</ol></div>
-      <div class="guide-board"><div class="svg-host" id="guideHost">${boardSvg(r, opt)}</div>
-      <div class="guide-now"><span class="mono muted">${S.guideStep + 1}/${steps.length}</span><span class="txt">${esc(cur.text)}</span><button class="btn small" data-move="-1">Back</button><button class="btn small primary" data-move="1">Done, next</button></div></div></div>`;
+    view.innerHTML = `<div class="guide"><div class="guide-board"><div class="svg-host" id="guideHost">${boardSvg(r, opt)}</div></div>
+      <div class="guide-now"><span class="mono muted">${S.guideStep + 1}/${steps.length}</span><span class="txt">${esc(cur.text)}</span><button class="btn small" data-move="-1">Back</button><button class="btn small primary" data-move="1">Done, next</button></div>
+      <div class="guide-list"><div class="guide-head"><b>${done} of ${steps.length} steps done</b><div class="bar"><span style="width:${(100 * done) / steps.length}%"></span></div></div><ol class="steps" id="guideSteps">${list}</ol></div></div>`;
     const svg = $("guideHost").querySelector("svg");
     if (cur.kind === "wire") {
       svg.classList.add("has-focus");
@@ -1444,7 +1457,7 @@
       if (code === 200) {
         S.libraryId = S.libraryId && S.library.find((x) => x.id === S.libraryId && specKey(x.spec) === specKey(S.spec)) ? S.libraryId : null;
         showResult(data, false);
-        status(`Solved ${data.spec.name} in ${secs(data.seconds)}, ${data.chips.length} chips, ${data.wires.length} wires, ${pkr(data.cost.total)} PKR${data.proven ? ", chip cost proven lowest" : ""}`);
+        status(`Solved ${data.spec.name} in ${secs(data.seconds)}, ${count(data.chips.length, "chip", "chips")}, ${data.wires.length} wires, ${pkr(data.cost.total)} PKR${data.proven ? ", chip cost proven lowest" : ""}`);
         if (S.view === "kmap" || S.view === "compare") {
           setView("board");
         }
@@ -1475,6 +1488,7 @@
     S.guideStep = 0;
     S.guideDone = new Set();
     S.minimize = r.minimize;
+    S.boxes = {};
     renderAll();
   }
 
@@ -1517,11 +1531,11 @@
       sel = `<div class="sel-card"><div class="title">Wire on net <span class="mono">${esc(w.net)}</span></div><dl class="kv"><dt>From</dt><dd>${esc(L.holeName(w.a))}</dd><dt>To</dt><dd>${esc(L.holeName(w.b))}</dd><dt>Length</dt><dd>${w.length} holes</dd><dt>Signal</dt><dd>${esc(driverText(r, w.net))}</dd><dt>Row ${S.row}</dt><dd>${L.netValue(r, w.net, S.row)}</dd></dl></div>`;
     }
     box.innerHTML = `<div class="summary"><div class="price">${pkr(r.cost.total)}<small>PKR</small></div>
-      <div class="facts"><span>${r.chips.length} chips</span><span>${r.circuit.gates.length} gates</span><span>${r.wires.length} wires</span><span>${length} holes</span></div>
+      <div class="facts"><span>${count(r.chips.length, "chip", "chips")}</span><span>${count(r.circuit.gates.length, "gate", "gates")}</span><span>${r.wires.length} wires</span><span>${length} holes</span></div>
       <div class="badges">${badges}</div></div>
       <div class="ins-sec"><h2>Cost</h2><div class="costbar">${bar}</div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
       <div class="ins-sec"><h2>Parts to buy<button class="btn ghost small" data-export="bom">CSV</button></h2><table class="bom"><thead><tr><th>Part</th><th>Gates</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead><tbody>${bom}<tr><td>Jumper</td><td>wire</td><td class="num">${r.wires.length}</td><td></td><td class="num">${pkr(r.cost.wires)}</td></tr></tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${pkr(r.cost.total)}</td></tr></tfoot></table>
-      <p class="hint" style="margin-top:8px">Plus ${r.spec.inputs.length} switches, ${r.spec.outputs.length} LEDs and ${r.spec.outputs.length} resistors of 330 ohm.</p></div>
+      <p class="hint" style="margin-top:8px">Plus ${count(r.spec.inputs.length, "switch", "switches")}, ${count(r.spec.outputs.length, "LED", "LEDs")} and ${count(r.spec.outputs.length, "resistor", "resistors")} of 330 ohm.</p></div>
       <div class="ins-sec"><h2>Selection</h2>${sel}</div>
       <div class="ins-sec"><h2>Export</h2><div class="exports">
         <button class="btn" data-export="circuit">Circuit file</button><button class="btn" data-export="guide">guide.txt</button>

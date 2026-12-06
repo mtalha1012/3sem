@@ -27,6 +27,16 @@ CACHE = Path(__file__).resolve().parent / "cache"
 DEFAULT_CATALOG_TEXT = DEFAULT_CHIPS.read_text(encoding="utf-8")
 # A line with only this word starts a chip file inside a request body
 CATALOG_MARK = "@catalog"
+# Most points kept from a long cost curve, enough for a chart
+MAX_POINTS = 400
+
+
+# Evenly spaced points of a long curve, always keeping the first and the last
+def thin(values: list[float]) -> list[float]:
+    n = len(values)
+    if n <= MAX_POINTS:
+        return list(values)
+    return [values[k * (n - 1) // (MAX_POINTS - 1)] for k in range(MAX_POINTS)]
 
 
 # Read the solve options from the query string, with the command line defaults
@@ -178,8 +188,8 @@ def result_json(b: Build, cat: Catalog, opts: dict, trace: dict, seconds: float)
         "io": io,
         "wires": wires,
         "stats": dict(b.stats),
-        "history": list(b.history),
-        "trace": trace,
+        "history": thin(b.history),
+        "trace": {**trace, "cgp_history": thin(trace["cgp_history"])} if "cgp_history" in trace else trace,
         "files": {"guide.txt": guide_text(b), "board.svg": svg_text(b), "stats.txt": stats_text(b)},
     }
 

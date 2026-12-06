@@ -75,7 +75,7 @@
         <div class="expr-msgs" id="exprMsgs"></div>
         <div class="ops">
           <code>!A  ~A  A'</code><span>not</span>
-          <code>A&amp;B  A*B  A&middot;B</code><span>and</span>
+          <code>A&amp;B  A*B  A'B  A B</code><span>and, letters run together like AB are one name</span>
           <code>A^B  A&oplus;B</code><span>xor</span>
           <code>A|B  A+B</code><span>or</span>
           <code>m(1,2,7) + d(0)</code><span>sum of minterms with don't cares</span>
@@ -112,13 +112,13 @@
         <button role="tab" data-view="search" aria-selected="false">How it was found<kbd>4</kbd></button>
         <button role="tab" data-view="guide" aria-selected="false">Build guide<kbd>5</kbd></button>
         <button role="tab" data-view="compare" aria-selected="false">Compare<kbd>6</kbd></button>
-        <div class="tools" id="zoomTools">
-          <button class="btn ghost small" id="fitBtn" title="Fit to view, F">Fit</button>
-          <label class="check muted"><input type="checkbox" id="labelsToggle" checked> Pin labels</label>
-        </div>
       </nav>
       <div class="stage" id="stage">
         <div class="progress"><span id="progressBar"></span></div>
+        <div class="stage-tools" id="zoomTools">
+          <button class="btn ghost small" id="fitBtn" title="Fit to view, F">Fit</button>
+          <label class="check muted"><input type="checkbox" id="labelsToggle" checked> Pin labels</label>
+        </div>
         <div class="view" id="view-board"></div>
         <div class="view hidden" id="view-schematic"></div>
         <div class="view pad hidden" id="view-kmap"></div>

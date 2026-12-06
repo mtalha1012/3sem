@@ -125,7 +125,18 @@
       return node;
     };
     const unary = () => postfix(atom());
-    const andExpr = binary("and", unary);
+    // A term that starts right after another one, like the B in A'B, is joined to it with and
+    const startsTerm = (tok) => tok && ["id", "const", "not", "("].includes(tok.t);
+    const andExpr = () => {
+      let left = unary();
+      while (peek() && (peek().t === "and" || startsTerm(peek()))) {
+        if (peek().t === "and") {
+          take("and");
+        }
+        left = { op: "and", a: left, b: unary() };
+      }
+      return left;
+    };
     const xorExpr = binary("xor", andExpr);
     const orExpr = binary("or", xorExpr);
     const tree = orExpr();
