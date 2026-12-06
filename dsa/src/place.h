@@ -69,7 +69,7 @@ Vec<int> chip_columns(const Spec& spec, int count);
 // Default strip for each switch and LED, switches on the left and LEDs on the right
 HashMap<std::string, Strip> default_io(const Spec& spec);
 
-// The net on every used chip pin, a signal id or NET_VCC or NET_GND
+// The net on every used chip pin, a signal id or one of the two rails
 // Unused gate inputs are tied to GND and unused gate outputs are left out
 HashMap<int, int> pin_nets(const Circuit& c, const Placement& p, const Catalog& cat);
 

@@ -44,7 +44,7 @@ struct Spec {
     int output_index(const std::string& out) const { return outputs.index_of(out); }
 };
 
-// One logic gate, a and b are signal ids and b is NO_INPUT only for NOT
+// One logic gate, a and b are signal ids and only a NOT has no second input
 struct Gate {
     Kind kind = AND;
     int a = 0;

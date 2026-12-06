@@ -13,7 +13,7 @@
 
 const int COLUMNS = 63;
 
-// Row indexes from top to bottom, the same order as ROWS_IN_ORDER in Python
+// Row indexes from top to bottom, the same order as the Python row list
 enum Row { ROW_TP = 0, ROW_TM = 1, ROW_A = 2, ROW_E = 6, ROW_F = 7, ROW_J = 11, ROW_BP = 12, ROW_BM = 13 };
 const int ROW_COUNT = 14;
 
