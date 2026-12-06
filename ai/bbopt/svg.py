@@ -20,6 +20,11 @@ def xy(h: Hole) -> tuple[float, float]:
 
 # Write a top view of the board as an SVG file
 def write_svg(b: Build, path: Path) -> None:
+    path.write_text(svg_text(b), encoding="utf-8")
+
+
+# A top view of the board as SVG text
+def svg_text(b: Build) -> str:
     p = b.placement
     w = b.wiring
     width = 2 * MARGIN + (COLUMNS - 1) * PITCH
@@ -86,4 +91,4 @@ def write_svg(b: Build, path: Path) -> None:
         parts.append(f'<text x="{lx + 18}" y="{ly}" font-size="10">{escape(net)}</text>')
         lx += 30 + 7 * len(net)
     parts.append("</svg>")
-    path.write_text("\n".join(parts) + "\n", encoding="utf-8")
+    return "\n".join(parts) + "\n"

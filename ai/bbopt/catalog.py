@@ -15,10 +15,14 @@ def parse_slot(word: str) -> Slot:
 
 # Read the chip file
 def load_catalog(path: str | Path = DEFAULT_CHIPS) -> Catalog:
+    return parse_catalog(Path(path).read_text(encoding="utf-8"), Path(path).name)
+
+
+# Build a catalog from the text of a chip file, the label names the file in errors
+def parse_catalog(text: str, label: str = "chips.txt") -> Catalog:
     heads: dict[str, tuple[str, float, float]] = {}
     slots: dict[str, tuple[Slot, ...]] = {}
     wire = None
-    text = Path(path).read_text(encoding="utf-8")
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip()
         if not line:
@@ -40,7 +44,7 @@ def load_catalog(path: str | Path = DEFAULT_CHIPS) -> Catalog:
             else:
                 raise ValueError(f"unknown keyword {words[0]!r}")
         except (ValueError, IndexError) as err:
-            raise ValueError(f"{Path(path).name} line {number}: {err}") from None
+            raise ValueError(f"{label} line {number}: {err}") from None
     if wire is None:
         raise ValueError("the chip file needs a wire line")
     chips = {}

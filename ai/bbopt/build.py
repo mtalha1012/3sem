@@ -68,6 +68,11 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
 
 # Write the statistics file, one key and value per line
 def write_stats(b: Build, path: Path) -> None:
+    path.write_text(stats_text(b), encoding="utf-8")
+
+
+# The statistics file as text
+def stats_text(b: Build) -> str:
     lines = [
         f"circuit={b.spec.name}",
         f"verified={'true' if b.verified else 'false'}",
@@ -87,7 +92,7 @@ def write_stats(b: Build, path: Path) -> None:
     for problem in b.problems:
         lines.append(f"problem={problem}")
     lines.append("note=Failure probabilities and repair cost are our own assumptions, not measured values.")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines) + "\n"
 
 
 # Short text for the chips on the board, like 1 x 7400, 1 x 7486

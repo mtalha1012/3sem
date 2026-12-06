@@ -21,6 +21,11 @@ def slot_text(b: Build, gi: int) -> str:
 
 # Write the step by step wiring guide
 def write_guide(b: Build, path: Path) -> None:
+    path.write_text(guide_text(b), encoding="utf-8")
+
+
+# The step by step wiring guide as text
+def guide_text(b: Build) -> str:
     c = b.circuit
     p = b.placement
     w = b.wiring
@@ -68,4 +73,4 @@ def write_guide(b: Build, path: Path) -> None:
     if inside:
         lines.append("Signals named n and a number are inside the circuit and have no LED.")
     lines.append("Unused gate inputs are wired to GND.")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines) + "\n"
