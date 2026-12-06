@@ -1,0 +1,17 @@
+circuit=full_adder
+verified=true
+proven_cheapest=false
+mode=price
+chip_bill=1 x 7404, 3 x 7408, 2 x 7432
+cost_chips=600.00
+cost_wires=155.70
+cost_risk=0.00
+cost_total=755.70
+gates=20
+chips=6
+wires=55
+wire_length=457
+place_nodes=20
+place_backtracks=0
+seconds=0.0266
+note=Failure probabilities and repair cost are our own assumptions, not measured values.

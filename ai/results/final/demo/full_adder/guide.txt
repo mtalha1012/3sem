@@ -1,0 +1,43 @@
+Wiring guide for full_adder
+
+Verified: yes
+Chips: 2, wires: 17, total wire length: 70 holes
+Cost: 241.00 PKR (chips 200.00, wires 41.00, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 2: push a 7486 across the centre gap with the notch to the left, pin 1 in hole f5 and pin 14 in hole e5.
+  4. Chip 1: push a 7400 across the centre gap with the notch to the left, pin 1 in hole f13 and pin 14 in hole e13.
+  5. Power wire (VCC): from a13 to top plus rail 13.
+  6. Power wire (VCC): from a5 to top plus rail 5.
+  7. Power wire (GND): from j19 to bottom minus rail 19.
+  8. Power wire (GND): from j5 to bottom minus rail 5.
+  9. Power wire (GND): from j6 to bottom minus rail 6.
+ 10. Power wire (GND): from j11 to bottom minus rail 11.
+ 11. Power wire (GND): from a7 to top minus rail 7.
+ 12. Power wire (GND): from a6 to top minus rail 6.
+ 13. Signal wire (A): from h13 to h8, length 7.
+ 14. Signal wire (B): from h14 to h9, length 7.
+ 15. Signal wire (Cin): from c18 to c10, length 10.
+ 16. Signal wire (S): from c15 to c11, length 4.
+ 17. Signal wire (n3): from g10 to d9, length 9.
+ 18. Signal wire (n5): from h15 to h16, length 1.
+ 19. Signal wire (n5): from g15 to d14, length 9.
+ 20. Signal wire (n6): from c17 to c16, length 1.
+ 21. Signal wire (n7): from g17 to d19, length 8.
+ 22. Switch A: plug its output lead into hole j13. Up gives 1 (5 V), down gives 0 (0 V).
+ 23. Switch B: plug its output lead into hole j9. Up gives 1 (5 V), down gives 0 (0 V).
+ 24. Switch Cin: plug its output lead into hole a18. Up gives 1 (5 V), down gives 0 (0 V).
+ 25. LED S: plug the long lead into hole a15 and the short lead through a 330 ohm resistor to a minus rail.
+ 26. LED Cout: plug the long lead into hole j18 and the short lead through a 330 ohm resistor to a minus rail.
+ 27. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7400) slot 1: n5 = A NAND B
+  chip 1 (7400) slot 2: Cout = n5 NAND n7
+  chip 1 (7400) slot 3: n7 = Cin NAND n6
+  chip 1 (7400) slot 4: n6 = S NAND n5
+  chip 2 (7486) slot 2: n3 = A XOR B
+  chip 2 (7486) slot 3: S = Cin XOR n3
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

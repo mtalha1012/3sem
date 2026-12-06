@@ -1,0 +1,98 @@
+Wiring guide for full_adder
+
+Verified: yes
+Chips: 6, wires: 55, total wire length: 417 holes
+Cost: 785.20 PKR (chips 600.00, wires 151.70, risk 33.50)
+Failure probabilities and repair cost are our own assumptions, not measured values.
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 4: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f5 and pin 14 in hole e5.
+  4. Chip 1: push a 7404 across the centre gap with the notch to the left, pin 1 in hole f13 and pin 14 in hole e13.
+  5. Chip 2: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f21 and pin 14 in hole e21.
+  6. Chip 3: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f29 and pin 14 in hole e29.
+  7. Chip 5: push a 7432 across the centre gap with the notch to the left, pin 1 in hole f37 and pin 14 in hole e37.
+  8. Chip 6: push a 7432 across the centre gap with the notch to the left, pin 1 in hole f45 and pin 14 in hole e45.
+  9. Power wire (VCC): from a13 to top plus rail 13.
+ 10. Power wire (VCC): from a21 to top plus rail 21.
+ 11. Power wire (VCC): from a29 to top plus rail 29.
+ 12. Power wire (VCC): from a5 to top plus rail 5.
+ 13. Power wire (VCC): from a37 to top plus rail 37.
+ 14. Power wire (VCC): from a45 to top plus rail 45.
+ 15. Power wire (GND): from j19 to bottom minus rail 19.
+ 16. Power wire (GND): from a18 to top minus rail 18.
+ 17. Power wire (GND): from a16 to top minus rail 16.
+ 18. Power wire (GND): from a14 to top minus rail 14.
+ 19. Power wire (GND): from j27 to bottom minus rail 27.
+ 20. Power wire (GND): from j35 to bottom minus rail 35.
+ 21. Power wire (GND): from j11 to bottom minus rail 11.
+ 22. Power wire (GND): from a10 to top minus rail 10.
+ 23. Power wire (GND): from a9 to top minus rail 9.
+ 24. Power wire (GND): from a7 to top minus rail 7.
+ 25. Power wire (GND): from a6 to top minus rail 6.
+ 26. Power wire (GND): from j43 to bottom minus rail 43.
+ 27. Power wire (GND): from j48 to bottom minus rail 48.
+ 28. Power wire (GND): from j49 to bottom minus rail 49.
+ 29. Power wire (GND): from j51 to bottom minus rail 51.
+ 30. Power wire (GND): from a50 to top minus rail 50.
+ 31. Power wire (GND): from a49 to top minus rail 49.
+ 32. Power wire (GND): from a47 to top minus rail 47.
+ 33. Power wire (GND): from a46 to top minus rail 46.
+ 34. Signal wire (A): from h13 to h8, length 7.
+ 35. Signal wire (A): from g29 to d34, length 15.
+ 36. Signal wire (A): from g13 to h29, length 21.
+ 37. Signal wire (B): from c26 to c33, length 9.
+ 38. Signal wire (B): from h15 to h5, length 12.
+ 39. Signal wire (B): from g15 to d26, length 15.
+ 40. Signal wire (Cin): from h6 to h9, length 5.
+ 41. Signal wire (Cin): from h17 to h24, length 9.
+ 42. Signal wire (Cin): from g17 to g9, length 8.
+ 43. Signal wire (Cin): from g24 to d31, length 11.
+ 44. Signal wire (n10): from h31 to h33, length 4.
+ 45. Signal wire (n11): from h34 to h40, length 8.
+ 46. Signal wire (n12): from c35 to c30, length 7.
+ 47. Signal wire (n12): from d35 to g45, length 18.
+ 48. Signal wire (n13): from c32 to c42, length 12.
+ 49. Signal wire (n14): from h39 to h41, length 4.
+ 50. Signal wire (n15): from g42 to d41, length 9.
+ 51. Signal wire (n17): from g7 to d39, length 42.
+ 52. Signal wire (n18): from g10 to d38, length 36.
+ 53. Signal wire (n19): from d40 to g46, length 16.
+ 54. Signal wire (n3): from h14 to h21, length 9.
+ 55. Signal wire (n3): from g21 to d25, length 14.
+ 56. Signal wire (n4): from h16 to h22, length 8.
+ 57. Signal wire (n4): from g22 to g30, length 8.
+ 58. Signal wire (n5): from h23 to h25, length 4.
+ 59. Signal wire (n6): from h26 to h37, length 13.
+ 60. Signal wire (n7): from g18 to d23, length 9.
+ 61. Signal wire (n7): from h18 to h32, length 16.
+ 62. Signal wire (n8): from c27 to c22, length 7.
+ 63. Signal wire (n9): from d24 to g38, length 22.
+ 64. Switch A: plug its output lead into hole j8. Up gives 1 (5 V), down gives 0 (0 V).
+ 65. Switch B: plug its output lead into hole j5. Up gives 1 (5 V), down gives 0 (0 V).
+ 66. Switch Cin: plug its output lead into hole j6. Up gives 1 (5 V), down gives 0 (0 V).
+ 67. LED S: plug the long lead into hole a43 and the short lead through a 330 ohm resistor to a minus rail.
+ 68. LED Cout: plug the long lead into hole j47 and the short lead through a 330 ohm resistor to a minus rail.
+ 69. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7404) slot 1: n3 = NOT A
+  chip 1 (7404) slot 2: n4 = NOT B
+  chip 1 (7404) slot 3: n7 = NOT Cin
+  chip 2 (7408) slot 1: n5 = n3 AND n4
+  chip 2 (7408) slot 2: n6 = Cin AND n5
+  chip 2 (7408) slot 3: n8 = B AND n3
+  chip 2 (7408) slot 4: n9 = n7 AND n8
+  chip 3 (7408) slot 1: n10 = A AND n4
+  chip 3 (7408) slot 2: n11 = n7 AND n10
+  chip 3 (7408) slot 3: n12 = A AND B
+  chip 3 (7408) slot 4: n13 = Cin AND n12
+  chip 4 (7408) slot 1: n17 = B AND Cin
+  chip 4 (7408) slot 2: n18 = A AND Cin
+  chip 5 (7432) slot 1: n14 = n6 OR n9
+  chip 5 (7432) slot 2: n15 = n11 OR n14
+  chip 5 (7432) slot 3: S = n13 OR n15
+  chip 5 (7432) slot 4: n19 = n17 OR n18
+  chip 6 (7432) slot 1: Cout = n12 OR n19
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

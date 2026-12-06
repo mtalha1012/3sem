@@ -1,0 +1,5 @@
+# Even parity generator, P makes the total number of 1s even
+name parity_even_4
+inputs A B C D
+outputs P
+expr P = A ^ B ^ C ^ D

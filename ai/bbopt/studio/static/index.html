@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breadboard Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='20' rx='3' fill='%2318212c'/%3E%3Ccircle cx='10' cy='16' r='3' fill='%23179a5b'/%3E%3Ccircle cx='22' cy='16' r='3' fill='%23e2312b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<script>
+  try {
+    const saved = localStorage.getItem("bbTheme");
+    if (saved) document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="2" y="6" width="28" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M2 16h28" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/>
+        <circle cx="9" cy="11" r="1.6" fill="currentColor"/><circle cx="14" cy="11" r="1.6" fill="currentColor"/>
+        <circle cx="9" cy="21" r="1.6" fill="currentColor"/><circle cx="23" cy="21" r="2.6" fill="var(--high)"/>
+      </svg>
+      Breadboard Studio
+    </div>
+    <input id="circuitName" class="name-field" spellcheck="false" aria-label="Circuit name" value="my_circuit">
+    <div class="spacer"></div>
+    <span id="engine" class="engine offline" title="The engine that solves your circuit"><i></i><span>Connecting</span></span>
+    <label class="muted" for="methodSelect">Method</label>
+    <select id="methodSelect" aria-label="Gate method">
+      <option value="best">Best, whole-build search</option>
+      <option value="sop">Minimised SOP</option>
+      <option value="canonical">Canonical, one term per row</option>
+      <option value="formula">Formula as written</option>
+      <option value="astar">A* gate search</option>
+      <option value="ucs">Uniform cost search</option>
+      <option value="greedy">Greedy best first</option>
+      <option value="cgp">Genetic programming</option>
+    </select>
+    <select id="timeSelect" aria-label="Time limit">
+      <option value="5">5 s</option>
+      <option value="20" selected>20 s</option>
+      <option value="60">60 s</option>
+    </select>
+    <button id="solveBtn" class="btn primary" title="Solve, Ctrl+Enter">Solve <kbd>Ctrl Enter</kbd></button>
+    <button id="settingsBtn" class="icon-btn" title="Solver settings and chip prices" aria-label="Settings">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+    <button id="themeBtn" class="icon-btn" title="Switch light and dark" aria-label="Switch theme">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <main class="workbench">
+    <aside class="panel spec-panel" aria-label="Specification">
+      <nav class="seg" role="tablist" id="specTabs">
+        <button role="tab" data-pane="table" aria-selected="true">Truth table</button>
+        <button role="tab" data-pane="expr" aria-selected="false">Expressions</button>
+        <button role="tab" data-pane="library" aria-selected="false">Library</button>
+        <button role="tab" data-pane="combine" aria-selected="false">Combine</button>
+      </nav>
+
+      <section class="pane" id="pane-table">
+        <div class="field-row"><label for="ttInputs">Inputs</label><input type="text" id="ttInputs" spellcheck="false" value="A B C"></div>
+        <div class="field-row"><label for="ttOutputs">Outputs</label><input type="text" id="ttOutputs" spellcheck="false" value="F"></div>
+        <p class="hint">Click a cell to cycle 0, 1, x. Or select it and type <code>0</code> <code>1</code> <code>x</code>, move with the arrow keys, paste a column from a spreadsheet.</p>
+        <div class="tt-wrap"><table class="tt" id="truthTable"></table></div>
+        <div class="notation" id="ttNotation"></div>
+      </section>
+
+      <section class="pane hidden" id="pane-expr">
+        <textarea id="exprEditor" class="expr-editor" spellcheck="false" aria-label="Output definitions"></textarea>
+        <div class="expr-msgs" id="exprMsgs"></div>
+        <div class="ops">
+          <code>!A  ~A  A'</code><span>not</span>
+          <code>A&amp;B  A*B  A'B  A B</code><span>and, letters run together like AB are one name</span>
+          <code>A^B  A&oplus;B</code><span>xor</span>
+          <code>A|B  A+B</code><span>or</span>
+          <code>m(1,2,7) + d(0)</code><span>sum of minterms with don't cares</span>
+          <code>M(0,3)</code><span>product of maxterms</span>
+          <code>inputs A B C</code><span>sets the input order, the first input is the most significant bit</span>
+        </div>
+      </section>
+
+      <section class="pane hidden" id="pane-library">
+        <p class="hint">The ten test circuits. Each opens with its saved best build, so you can see the minimum configuration at once and solve it again live.</p>
+        <div class="lib-list" id="libList"></div>
+      </section>
+
+      <section class="pane hidden" id="pane-combine">
+        <p class="hint">Put several test circuits on one board. Give inputs the same name to share a switch, rename outputs that clash, untick outputs you do not need.</p>
+        <div class="add-row"><select id="combineAdd" aria-label="Circuit to add"></select><button class="btn" id="combineAddBtn">Add</button></div>
+        <div id="combineBlocks"></div>
+        <div class="expr-msgs" id="combineMsgs"></div>
+        <button class="btn primary" id="combineUse" style="width:100%;margin-top:8px">Use this combination</button>
+      </section>
+
+      <footer class="spec-foot">
+        <span class="meter" id="meterIn"><b>0</b>/5 inputs</span>
+        <span class="meter" id="meterOut"><b>0</b>/4 outputs</span>
+        <span class="spec-state" id="specState"><span class="dot"></span><span>Empty</span></span>
+      </footer>
+    </aside>
+
+    <section class="canvas" aria-label="Workspace">
+      <nav class="views" role="tablist" id="viewTabs">
+        <button role="tab" data-view="board" aria-selected="true">Board<kbd>1</kbd></button>
+        <button role="tab" data-view="schematic" aria-selected="false">Schematic<kbd>2</kbd></button>
+        <button role="tab" data-view="kmap" aria-selected="false">K-maps<kbd>3</kbd></button>
+        <button role="tab" data-view="search" aria-selected="false">How it was found<kbd>4</kbd></button>
+        <button role="tab" data-view="guide" aria-selected="false">Build guide<kbd>5</kbd></button>
+        <button role="tab" data-view="compare" aria-selected="false">Compare<kbd>6</kbd></button>
+      </nav>
+      <div class="stage" id="stage">
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="stage-tools" id="zoomTools">
+          <button class="btn ghost small" id="fitBtn" title="Fit to view, F">Fit</button>
+          <label class="check muted"><input type="checkbox" id="labelsToggle" checked> Pin labels</label>
+        </div>
+        <div class="view" id="view-board"></div>
+        <div class="view hidden" id="view-schematic"></div>
+        <div class="view pad hidden" id="view-kmap"></div>
+        <div class="view pad hidden" id="view-search"></div>
+        <div class="view hidden" id="view-guide"></div>
+        <div class="view pad hidden" id="view-compare"></div>
+        <div class="solving hidden" id="solving">
+          <div class="box">
+            <b id="solvingTitle">Solving</b>
+            <div class="muted" id="solvingSub"></div>
+            <ul class="stages" id="solvingStages"></ul>
+            <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn small" id="cancelBtn">Stop waiting</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="probe" id="probe">
+        <span class="lbl">Solve a circuit, then flip the switches to test it</span>
+      </div>
+    </section>
+
+    <aside class="panel inspector" aria-label="Result" id="inspector"></aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusText">Ready</span>
+    <span class="right" id="statusRight">Ctrl+Enter solves, 1 to 6 switch views, [ and ] step through rows</span>
+  </footer>
+</div>
+
+<dialog id="settings">
+  <div class="dlg-head"><b>Solver settings</b><button class="icon-btn" data-close aria-label="Close">&times;</button></div>
+  <div class="dlg-body">
+    <div class="form-grid">
+      <label for="optImprove">Wire improvement</label>
+      <select id="optImprove">
+        <option value="">Default, tabu for best and none otherwise</option>
+        <option value="none">None</option>
+        <option value="hc">Hill climbing</option>
+        <option value="sa">Simulated annealing</option>
+        <option value="tabu">Tabu search</option>
+      </select>
+      <label for="optMode">Cost</label>
+      <select id="optMode">
+        <option value="price">Purchase price</option>
+        <option value="expected">Expected, with failure risk</option>
+      </select>
+      <span class="help">Expected cost adds failure chance times repair cost. Those chances are our own assumptions.</span>
+      <label for="optTime">Time limit</label>
+      <span><input type="number" id="optTime" min="1" max="600" step="1" value="20" style="width:90px"> seconds</span>
+      <label for="optSeed">Random seed</label>
+      <input type="number" id="optSeed" min="0" step="1" value="0" style="width:90px">
+      <span></span>
+      <label class="check"><input type="checkbox" id="optMorph" checked> Use spare NAND, NOR and XOR slots as NOT gates</label>
+      <span></span>
+      <label class="check"><input type="checkbox" id="optStrip" checked> Strip-aware placement</label>
+    </div>
+    <h3>Chip prices</h3>
+    <p class="hint">Prices in PKR used for every solve. Change them to match your supplier.</p>
+    <table class="bom prices" id="priceTable"></table>
+  </div>
+  <div class="dlg-foot">
+    <button class="btn" id="resetPrices">Reset prices</button>
+    <span class="spacer"></span>
+    <button class="btn primary" data-close>Done</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="tip hidden" id="tip"></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

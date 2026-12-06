@@ -1,0 +1,40 @@
+name: dsa
+
+on:
+  push:
+    branches: [main]
+    paths: ["dsa/**", "ai/data/**", "ai/bbopt/studio/static/**", "scripts/**", ".github/workflows/dsa.yml"]
+  pull_request:
+    paths: ["dsa/**", "ai/data/**", "ai/bbopt/studio/static/**", "scripts/**", ".github/workflows/dsa.yml"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sanitize: "ON"
+          - os: windows-latest
+            sanitize: "OFF"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S dsa -B build -DCMAKE_BUILD_TYPE=Release -DBB_SANITIZE=${{ matrix.sanitize }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 900
+
+  shared-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compare the shared data and page files
+        run: python scripts/check_shared_data.py
+      - name: Check comment rules in the C code and scripts
+        run: python scripts/check_style.py

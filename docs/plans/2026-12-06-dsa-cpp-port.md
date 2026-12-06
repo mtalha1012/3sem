@@ -171,7 +171,7 @@ template <typename T, typename Less>
 class MinHeap { public: void push(const T& x); T pop(); const T& top() const; bool empty() const; int size() const; };
 
 // Stable merge sort, less is any callable that compares two items
-template <typename T, typename Less> void sort(Vec<T>& items, Less less);
+template <typename T, typename Less> void sort_vec(Vec<T>& items, Less less);
 
 // Union find with path compression and union by size over ints 0 to n minus 1
 class DSU { public: explicit DSU(int n); int find(int x); bool unite(int a, int b); };

@@ -1,0 +1,119 @@
+#include <cstdio>
+#include <fstream>
+
+#include "src/catalog.h"
+#include "src/spec_io.h"
+#include "src/truth.h"
+#include "tests/check.h"
+#include "tests/common.h"
+
+TEST(var_masks_three_inputs) {
+    CHECK_EQ(var_mask(0, 3), 0xF0u);
+    CHECK_EQ(var_mask(1, 3), 0xCCu);
+    CHECK_EQ(var_mask(2, 3), 0xAAu);
+}
+
+TEST(full_mask_five_inputs) {
+    CHECK_EQ(full_mask(1), 0x3u);
+    CHECK_EQ(full_mask(3), 0xFFu);
+    CHECK_EQ(full_mask(5), 0xFFFFFFFFu);
+}
+
+TEST(rows_round_trip) {
+    CHECK_EQ(mask_from_rows(Vec<int>{1, 2, 4, 7}), 0x96u);
+    CHECK(rows_of(0x96) == (Vec<int>{1, 2, 4, 7}));
+    CHECK_EQ(popcount(0x96), 4);
+    CHECK_EQ(popcount(0xFFFFFFFFu), 32);
+}
+
+TEST(load_full_adder) {
+    Spec s = load_spec(circuit_path("full_adder"));
+    CHECK(s.inputs == (Vec<std::string>{"A", "B", "Cin"}));
+    CHECK_EQ(s.n(), 3);
+    CHECK_EQ(s.on[s.output_index("S")], 0x96u);
+    CHECK_EQ(s.on[s.output_index("Cout")], 0xE8u);
+}
+
+TEST(expr_matches_minterms) {
+    CHECK_EQ(parse_expr("A ^ B ^ Cin", Vec<std::string>{"A", "B", "Cin"}), 0x96u);
+    CHECK_EQ(parse_expr("!(A & B)", Vec<std::string>{"A", "B"}), 0x7u);
+}
+
+TEST(expr_precedence) {
+    Vec<std::string> names = {"A", "B", "C"};
+    CHECK_EQ(parse_expr("A | B & C", names), parse_expr("A | (B & C)", names));
+    CHECK_EQ(parse_expr("A ^ B & C", names), parse_expr("A ^ (B & C)", names));
+    CHECK_EQ(parse_expr("A | B ^ C", names), parse_expr("A | (B ^ C)", names));
+    CHECK_EQ(parse_expr("!A & B", names), parse_expr("(!A) & B", names));
+}
+
+TEST(expr_constants) {
+    CHECK_EQ(parse_expr("0", Vec<std::string>{"A"}), 0u);
+    CHECK_EQ(parse_expr("1", Vec<std::string>{"A"}), 0x3u);
+}
+
+TEST(bad_expr_raises) {
+    Vec<std::string> names = {"A", "B"};
+    CHECK_THROWS(parse_expr("A & ", names), "ends too early");
+    CHECK_THROWS(parse_expr("A & Q", names), "unknown name");
+    CHECK_THROWS(parse_expr("(A", names), "");
+    CHECK_THROWS(parse_expr("A $ B", names), "unexpected character");
+}
+
+TEST(all_ten_circuits_load) {
+    for (const std::string& name : ten_circuits()) {
+        Spec s = load_spec(circuit_path(name));
+        CHECK(s.n() >= 1 && s.n() <= 5);
+        CHECK(s.outputs.size() >= 1 && s.outputs.size() <= 4);
+        CHECK(s.name == name);
+    }
+}
+
+TEST(dont_cares_are_read) {
+    Spec s = load_spec(circuit_path("kmap_1"));
+    int f = s.output_index("F");
+    CHECK_EQ(s.dc[f], 0x25u);
+    CHECK_EQ(s.on[f] & s.dc[f], 0u);
+}
+
+TEST(bad_line_names_the_line) {
+    CHECK_THROWS(parse_spec_text("name x\ninputs A B\noutputs Y\nminterms Y 1 9\n"), "line 4");
+}
+
+TEST(output_without_definition_is_an_error) {
+    CHECK_THROWS(parse_spec_text("name x\ninputs A B\noutputs Y Z\nminterms Y 1\n"), "Z");
+}
+
+TEST(crlf_file_loads) {
+    const char* path = "crlf_test_circuit.txt";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "name fa\r\ninputs A B Cin\r\noutputs S Cout\r\nminterms S 1 2 4 7\r\n";
+        out << "expr Cout = A&B | Cin&(A^B)\r\n";
+    }
+    Spec s = load_spec(path);
+    std::remove(path);
+    CHECK_EQ(s.on[0], 0x96u);
+    CHECK_EQ(s.on[1], 0xE8u);
+    CHECK(s.exprs[1] == "A&B | Cin&(A^B)");
+}
+
+TEST(catalog_pinouts) {
+    Catalog c = load_catalog(CHIPS);
+    CHECK(c.chips.get("7402").slots[0] == (Slot{Vec<int>{2, 3}, 1}));
+    CHECK_EQ(c.chips.get("7404").slots.size(), 6);
+    CHECK(c.by_kind(XOR).part == "7486");
+}
+
+TEST(all_six_chips_present) {
+    Catalog c = load_catalog(CHIPS);
+    CHECK(c.chips.keys() == (Vec<std::string>{"7400", "7402", "7404", "7408", "7432", "7486"}));
+    for (const ChipType& chip : c.chips.values()) {
+        CHECK(chip.price > 0 && chip.p_fail >= 0 && chip.p_fail < 1);
+    }
+}
+
+TEST(wire_params) {
+    Catalog c = load_catalog(CHIPS);
+    CHECK(c.wire.price_per_wire >= 0 && c.wire.repair_cost > 0);
+}

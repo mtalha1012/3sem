@@ -1,0 +1,5 @@
+# Two to one multiplexer, Y is A when S is 0 and B when S is 1
+name mux_2to1
+inputs S A B
+outputs Y
+expr Y = !S&A | S&B

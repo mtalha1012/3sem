@@ -1,0 +1,38 @@
+Wiring guide for half_adder
+
+Verified: yes
+Chips: 2, wires: 18, total wire length: 38 holes
+Cost: 239.80 PKR (chips 200.00, wires 39.80, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f4 and pin 14 in hole e4.
+  4. Chip 2: push a 7486 across the centre gap with the notch to the left, pin 1 in hole f12 and pin 14 in hole e12.
+  5. Power wire (VCC): from a4 to top plus rail 4.
+  6. Power wire (VCC): from a12 to top plus rail 12.
+  7. Power wire (GND): from j4 to bottom minus rail 4.
+  8. Power wire (GND): from j5 to bottom minus rail 5.
+  9. Power wire (GND): from j10 to bottom minus rail 10.
+ 10. Power wire (GND): from a9 to top minus rail 9.
+ 11. Power wire (GND): from a8 to top minus rail 8.
+ 12. Power wire (GND): from a6 to top minus rail 6.
+ 13. Power wire (GND): from a5 to top minus rail 5.
+ 14. Power wire (GND): from j15 to bottom minus rail 15.
+ 15. Power wire (GND): from j16 to bottom minus rail 16.
+ 16. Power wire (GND): from j18 to bottom minus rail 18.
+ 17. Power wire (GND): from a17 to top minus rail 17.
+ 18. Power wire (GND): from a16 to top minus rail 16.
+ 19. Power wire (GND): from a14 to top minus rail 14.
+ 20. Power wire (GND): from a13 to top minus rail 13.
+ 21. Signal wire (A): from h7 to h12, length 7.
+ 22. Signal wire (B): from h8 to h13, length 7.
+ 23. Switch A: plug its output lead into hole j12. Up gives 1 (5 V), down gives 0 (0 V).
+ 24. Switch B: plug its output lead into hole j13. Up gives 1 (5 V), down gives 0 (0 V).
+ 25. LED S: plug the long lead into hole j14 and the short lead through a 330 ohm resistor to a minus rail.
+ 26. LED C: plug the long lead into hole j9 and the short lead through a 330 ohm resistor to a minus rail.
+ 27. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7408) slot 2: C = A AND B
+  chip 2 (7486) slot 1: S = A XOR B
+Unused gate inputs are wired to GND.

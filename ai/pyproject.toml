@@ -13,7 +13,10 @@ dependencies = []
 dev = ["pytest", "matplotlib"]
 
 [tool.setuptools]
-packages = ["bbopt"]
+packages = ["bbopt", "bbopt.studio"]
+
+[tool.setuptools.package-data]
+"bbopt.studio" = ["static/*", "cache/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

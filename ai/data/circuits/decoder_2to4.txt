@@ -1,0 +1,8 @@
+# Two to four decoder, output Yk is 1 when AB is the number k
+name decoder_2to4
+inputs A B
+outputs Y0 Y1 Y2 Y3
+expr Y0 = !A & !B
+expr Y1 = !A & B
+expr Y2 = A & !B
+expr Y3 = A & B

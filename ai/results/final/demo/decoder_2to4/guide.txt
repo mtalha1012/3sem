@@ -1,0 +1,43 @@
+Wiring guide for decoder_2to4
+
+Verified: yes
+Chips: 2, wires: 16, total wire length: 69 holes
+Cost: 238.90 PKR (chips 200.00, wires 38.90, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7404 across the centre gap with the notch to the left, pin 1 in hole f4 and pin 14 in hole e4.
+  4. Chip 2: push a 7408 across the centre gap with the notch to the left, pin 1 in hole f12 and pin 14 in hole e12.
+  5. Power wire (VCC): from a4 to top plus rail 4.
+  6. Power wire (VCC): from a12 to top plus rail 12.
+  7. Power wire (GND): from j4 to bottom minus rail 4.
+  8. Power wire (GND): from j6 to bottom minus rail 6.
+  9. Power wire (GND): from j10 to bottom minus rail 10.
+ 10. Power wire (GND): from a7 to top minus rail 7.
+ 11. Power wire (GND): from a5 to top minus rail 5.
+ 12. Power wire (GND): from j18 to bottom minus rail 18.
+ 13. Signal wire (A): from c17 to c14, length 3.
+ 14. Signal wire (A): from b9 to b14, length 5.
+ 15. Signal wire (B): from h8 to h12, length 6.
+ 16. Signal wire (B): from g12 to d13, length 7.
+ 17. Signal wire (n2): from h13 to h15, length 2.
+ 18. Signal wire (n2): from d10 to g13, length 13.
+ 19. Signal wire (n3): from g16 to d16, length 10.
+ 20. Signal wire (n3): from h9 to h16, length 9.
+ 21. Switch A: plug its output lead into hole a14. Up gives 1 (5 V), down gives 0 (0 V).
+ 22. Switch B: plug its output lead into hole j12. Up gives 1 (5 V), down gives 0 (0 V).
+ 23. LED Y0: plug the long lead into hole j17 and the short lead through a 330 ohm resistor to a minus rail.
+ 24. LED Y1: plug the long lead into hole j14 and the short lead through a 330 ohm resistor to a minus rail.
+ 25. LED Y2: plug the long lead into hole a18 and the short lead through a 330 ohm resistor to a minus rail.
+ 26. LED Y3: plug the long lead into hole a15 and the short lead through a 330 ohm resistor to a minus rail.
+ 27. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7404) slot 3: n3 = NOT B
+  chip 1 (7404) slot 4: n2 = NOT A
+  chip 2 (7408) slot 1: Y1 = B AND n2
+  chip 2 (7408) slot 2: Y0 = n2 AND n3
+  chip 2 (7408) slot 3: Y2 = A AND n3
+  chip 2 (7408) slot 4: Y3 = A AND B
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.

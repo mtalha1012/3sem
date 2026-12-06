@@ -1,0 +1,30 @@
+Wiring guide for kmap_1
+
+Verified: yes
+Chips: 1, wires: 7, total wire length: 31 holes
+Cost: 117.10 PKR (chips 100.00, wires 17.10, risk 0.00)
+
+  1. Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.
+  2. Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.
+  3. Chip 1: push a 7400 across the centre gap with the notch to the left, pin 1 in hole f6 and pin 14 in hole e6.
+  4. Power wire (VCC): from a6 to top plus rail 6.
+  5. Power wire (GND): from j12 to bottom minus rail 12.
+  6. Signal wire (Z): from h7 to h9, length 4.
+  7. Signal wire (Z): from g7 to d7, length 8.
+  8. Signal wire (n4): from c11 to c9, length 2.
+  9. Signal wire (n5): from h8 to h10, length 4.
+ 10. Signal wire (n6): from g11 to d10, length 9.
+ 11. Switch W: plug its output lead into hole j6. Up gives 1 (5 V), down gives 0 (0 V).
+ 12. Switch X: plug its output lead into hole a2. Up gives 1 (5 V), down gives 0 (0 V).
+ 13. Switch Y: plug its output lead into hole a8. Up gives 1 (5 V), down gives 0 (0 V).
+ 14. Switch Z: plug its output lead into hole j9. Up gives 1 (5 V), down gives 0 (0 V).
+ 15. LED F: plug the long lead into hole a12 and the short lead through a 330 ohm resistor to a minus rail.
+ 16. Switch the supply on and test every row of the truth table with the switches.
+
+What each chip slot does
+  chip 1 (7400) slot 1: n5 = W NAND Z
+  chip 1 (7400) slot 2: n6 = Z NAND n5
+  chip 1 (7400) slot 3: F = n4 NAND n6
+  chip 1 (7400) slot 4: n4 = Y NAND Z
+Signals named n and a number are inside the circuit and have no LED.
+Unused gate inputs are wired to GND.
