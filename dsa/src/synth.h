@@ -31,6 +31,8 @@ struct SynthOptions {
     // Skip any state whose estimate reaches this cost, negative means no bound
     double upper_bound = -1;
     bool morph = true;
+    // Keep visited states in a plain list instead of a hash map, only for the benchmark
+    bool linear_visited = false;
 };
 
 // Find cheap circuits with A star, uniform cost or greedy best first search

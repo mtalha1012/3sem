@@ -313,6 +313,45 @@ static Vec<uint32_t> visit_key(const Node& node, const Vec<uint32_t>& masks, int
     return key;
 }
 
+// Best chip cost seen for each visited key, in a hash map or, for the benchmark only, a plain list
+class Visited {
+public:
+    explicit Visited(bool linear) : linear_(linear) {}
+
+    const double* find(const Vec<uint32_t>& key) const {
+        if (!linear_) {
+            return map_.find(key);
+        }
+        for (int i = 0; i < keys_.size(); i++) {
+            if (keys_[i] == key) {
+                return &costs_[i];
+            }
+        }
+        return nullptr;
+    }
+
+    void put(const Vec<uint32_t>& key, double g) {
+        if (!linear_) {
+            map_.put(key, g);
+            return;
+        }
+        for (int i = 0; i < keys_.size(); i++) {
+            if (keys_[i] == key) {
+                costs_[i] = g;
+                return;
+            }
+        }
+        keys_.push(key);
+        costs_.push(g);
+    }
+
+private:
+    bool linear_;
+    HashMap<Vec<uint32_t>, double> map_;
+    Vec<Vec<uint32_t>> keys_;
+    Vec<double> costs_;
+};
+
 SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions& opt) {
     if (opt.strategy != "astar" && opt.strategy != "ucs" && opt.strategy != "greedy") {
         throw std::runtime_error("unknown strategy " + opt.strategy);
@@ -330,7 +369,7 @@ SynthResult synthesize(const Spec& spec, const Catalog& cat, const SynthOptions&
     first.tie = tie;
     first.node = root;
     frontier.push(first);
-    HashMap<Vec<uint32_t>, double> best_g;
+    Visited best_g(opt.linear_visited);
     HashSet<Vec<uint32_t>> found_keys;
     SynthResult r;
     Vec<Circuit> found;
