@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VNE Studio</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+        <line x1="5" y1="6" x2="16" y2="5" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="5" y1="6" x2="9" y2="17" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="16" y1="5" x2="9" y2="17" stroke="var(--select)" stroke-width="2.2"/>
+        <circle cx="5" cy="6" r="3" fill="var(--panel)" stroke="currentColor" stroke-width="1.6"/>
+        <circle cx="16" cy="5" r="3" fill="var(--select)"/>
+        <circle cx="9" cy="17" r="3" fill="var(--select)"/>
+      </svg>
+      VNE Studio
+    </div>
+    <div class="top-field">
+      <label for="topology">Network</label>
+      <select id="topology"></select>
+      <label for="net-seed">Seed</label>
+      <input id="net-seed" type="number" min="0" value="0">
+      <button class="btn small" id="reset" title="Start again with an empty network">Reset network</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="engine" id="engine" title=""><i></i><span>Virne</span></span>
+    <button class="icon-btn" id="theme" title="Switch between light and dark" aria-label="Switch between light and dark">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <div class="workbench">
+    <aside class="panel spec-panel">
+      <div class="pane">
+        <section class="side-sec">
+          <h2>Request</h2>
+          <div class="field-row">
+            <label for="req-seed">Seed</label>
+            <input id="req-seed" type="number" min="0" value="1">
+            <button class="btn small" id="new-request" title="Make a request with this seed, key N">New request <kbd>N</kbd></button>
+          </div>
+          <div id="request-card" class="request-card">
+            <p class="hint">Make a request to see its virtual nodes and links.</p>
+          </div>
+        </section>
+
+        <section class="side-sec">
+          <h2>Solvers</h2>
+          <div class="field-row">
+            <label for="solver-a"><i class="key-a"></i>First</label>
+            <select id="solver-a"></select>
+          </div>
+          <div class="field-row">
+            <label for="solver-b"><i class="key-b"></i>Second</label>
+            <select id="solver-b"></select>
+          </div>
+          <button class="btn primary wide" id="solve" disabled>Solve both <kbd>Ctrl Enter</kbd></button>
+          <p class="hint">Both solvers see the same request on the same network. Nothing changes until you deploy.</p>
+        </section>
+
+        <section class="side-sec">
+          <h2>Network now</h2>
+          <div id="net-stats" class="numbers"></div>
+          <h3>Requests so far</h3>
+          <ul id="history" class="history"></ul>
+        </section>
+      </div>
+    </aside>
+
+    <main class="canvas">
+      <nav class="views" role="tablist" aria-label="Views">
+        <button role="tab" data-view="map" aria-selected="true">Map <kbd>1</kbd></button>
+        <button role="tab" data-view="trace" aria-selected="false">How CSP found it <kbd>2</kbd></button>
+        <button role="tab" data-view="sim" aria-selected="false">Simulation <kbd>3</kbd></button>
+        <button role="tab" data-view="results" aria-selected="false">Results <kbd>4</kbd></button>
+        <div class="tools" id="map-tools">
+          <div class="seg mini" id="show-pick" role="group" aria-label="Show the answer of">
+            <button data-pick="a" aria-selected="true"><i class="key-a"></i>First</button>
+            <button data-pick="b" aria-selected="false"><i class="key-b"></i>Second</button>
+          </div>
+          <button class="btn small ghost" id="fit" title="Fit the map, key F">Fit</button>
+        </div>
+      </nav>
+
+      <div class="stage">
+        <div class="progress"><span id="busy-bar"></span></div>
+
+        <section class="view" id="view-map">
+          <div class="svg-host" id="map-host"></div>
+          <div class="map-legend" id="map-legend">
+            <span><i class="lg-node"></i>Darker node, less free CPU</span>
+            <span><i class="lg-link"></i>Thinner link, less free bandwidth</span>
+            <span><i class="lg-sel"></i>Answer shown</span>
+          </div>
+        </section>
+
+        <section class="view hidden" id="view-trace">
+          <div class="trace">
+            <div class="trace-side">
+              <div class="trace-head">
+                <div class="seg mini" id="trace-pick" role="group" aria-label="Trace of">
+                  <button data-pick="a" aria-selected="true"><i class="key-a"></i>First</button>
+                  <button data-pick="b" aria-selected="false"><i class="key-b"></i>Second</button>
+                </div>
+                <div id="trace-vnet" class="trace-vnet"></div>
+                <div id="trace-now" class="trace-now"></div>
+              </div>
+              <ol id="trace-list" class="steps"></ol>
+            </div>
+            <div class="trace-main">
+              <div class="svg-host" id="trace-host"></div>
+              <div class="trace-bar">
+                <button class="icon-btn" id="t-first" title="First step, Home" aria-label="First step">|&lsaquo;</button>
+                <button class="icon-btn" id="t-prev" title="Previous step, left arrow" aria-label="Previous step">&lsaquo;</button>
+                <button class="btn small" id="t-play" title="Play or pause, space">Play</button>
+                <button class="icon-btn" id="t-next" title="Next step, right arrow" aria-label="Next step">&rsaquo;</button>
+                <button class="icon-btn" id="t-last" title="Last step, End" aria-label="Last step">&rsaquo;|</button>
+                <span id="t-count" class="mono muted"></span>
+                <label class="speed">Speed
+                  <select id="t-speed">
+                    <option value="900">Slow</option>
+                    <option value="350" selected>Normal</option>
+                    <option value="90">Fast</option>
+                  </select>
+                </label>
+                <div class="trace-legend">
+                  <span><i class="lg-cand"></i>In the domain</span>
+                  <span><i class="lg-pruned"></i>Pruned</span>
+                  <span><i class="lg-sel"></i>Placed</span>
+                </div>
+              </div>
+              <div class="tabu-box hidden" id="tabu-box">
+                <h3>Tabu search cost, each step</h3>
+                <div id="tabu-chart"></div>
+              </div>
+            </div>
+          </div>
+          <div class="empty" id="trace-empty">
+            <b>No search to show yet</b>
+            <span>Solve a request with one of our solvers, CSP and tabu, CSP only or backtracking only.</span>
+          </div>
+        </section>
+
+        <section class="view pad hidden" id="view-sim">
+          <div class="sim-tools">
+            <label><i class="key-a"></i><select id="sim-a"></select></label>
+            <label><i class="key-b"></i><select id="sim-b"></select></label>
+            <label>Requests
+              <select id="sim-n">
+                <option>100</option>
+                <option selected>200</option>
+                <option>300</option>
+              </select>
+            </label>
+            <label>Seed <input id="sim-seed" type="number" min="0" value="0"></label>
+            <button class="btn primary small" id="sim-start">Start</button>
+            <button class="btn small" id="sim-stop" disabled>Stop</button>
+            <span id="sim-status" class="muted"></span>
+          </div>
+          <p class="hint">Each solver gets the same stream of requests on its own fresh copy of the current network type, through Virne's own simulator. Requests arrive and leave over time.</p>
+          <div class="sim-grid">
+            <figure class="chart-card">
+              <figcaption>Share of requests accepted so far</figcaption>
+              <div id="chart-acc"></div>
+            </figure>
+            <figure class="chart-card">
+              <figcaption>Long term revenue to cost</figcaption>
+              <div id="chart-r2c"></div>
+            </figure>
+          </div>
+          <div id="sim-table"></div>
+        </section>
+
+        <section class="view pad hidden" id="view-results">
+          <div id="results"></div>
+        </section>
+      </div>
+    </main>
+
+    <aside class="panel inspector" id="inspector">
+      <div class="summary" id="summary">
+        <div class="muted">No answer yet</div>
+      </div>
+      <div class="ins-sec">
+        <h2>Side by side</h2>
+        <div id="compare"></div>
+      </div>
+      <div class="ins-sec">
+        <h2>Where it goes</h2>
+        <div id="mapping" class="mapping"><span class="muted">Solve a request to see the node mapping and link paths.</span></div>
+      </div>
+      <div class="ins-sec" id="hover-sec">
+        <h2>Pointer</h2>
+        <div id="hover" class="muted">Hover a node or a link on the map.</div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <span id="status">Loading</span>
+    <span class="right">1 to 4 views, N new request, Ctrl Enter solve, D deploy, F fit</span>
+  </footer>
+</div>
+<div class="tip hidden" id="tip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
