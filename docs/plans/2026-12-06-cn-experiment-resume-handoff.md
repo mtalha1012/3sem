@@ -4,7 +4,7 @@ Written 6 Dec 2026. Read `CLAUDE.md` and `docs/plans/2026-12-06-cn-virne-solver.
 
 ## Where things stand
 
-- The final CN experiment ran in the checkout `C:\hamza\talha\aiproject-cn` (branch `cn-virne`, PR #4), started as a detached process with:
+- The final CN experiment ran in the checkout `C:\hamza\talha\aiproject-cn` (now on `main` like everything else, all three projects live on one branch), started as a detached process with:
 
   ```
   cd C:\hamza\talha\aiproject-cn\cn
@@ -26,7 +26,7 @@ Written 6 Dec 2026. Read `CLAUDE.md` and `docs/plans/2026-12-06-cn-virne-solver.
 
 ## Plan
 
-1. On `cn-virne`, write a test first, then add `--resume` to `run.py`:
+1. Work in `C:\hamza\talha\aiproject-cn`, which has the Python 3.12 venv in `cn/.venv`. Write a test first, then add `--resume` to `run.py`:
    - Read the existing `results.csv`, and build the set of `(group, solver, topology, rate, seed)` keys for rows that have no `note` and a value in `acceptance_rate`.
    - Skip those tasks, do not rewrite the header, and append new rows.
    - With `--resume`, apply `--solvers` to the load sweep too, or just rely on the skip, since everything else is already saved.
@@ -48,9 +48,9 @@ Written 6 Dec 2026. Read `CLAUDE.md` and `docs/plans/2026-12-06-cn-virne-solver.
    ```
 
    This writes `acceptance.png`, `r2c.png`, `time.png`, `load.png` and `table.md`.
-5. Commit only `results/final/results.csv`, the four PNGs and `table.md` with `git add -f`. Never commit `work/` or `virne/`. Example message: `feat(cn): final experiment results`. Push `cn-virne`.
-6. Update the PR #4 description with the table and the main numbers: acceptance and long-term revenue to cost for each solver and topology, and the load sweep.
-7. VNE Studio (PR #6, branch `cn-studio`, based on `cn-virne`) shows these results in its Results view. Merge or rebase `cn-studio` onto the new `cn-virne` so the view has data.
+5. Commit only `results/final/results.csv`, the four PNGs and `table.md` with `git add -f`. Never commit `work/` or `virne/`. Example message: `feat(cn): final experiment results`. Push to `main`, and check that CI stays green.
+6. Put the table and the main numbers in the CN report: acceptance and long-term revenue to cost for each solver and topology, and the load sweep.
+7. VNE Studio (`cn/studio`, already on `main`) shows these results in its Results view once they are committed.
 
 ## Numbers seen so far, for a sanity check
 

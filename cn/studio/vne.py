@@ -1,5 +1,4 @@
 import copy
-import importlib.util
 import math
 import sys
 import tempfile
@@ -10,9 +9,10 @@ from pathlib import Path
 # The cn folder, found from this file so the studio runs from any folder
 CN_DIR = Path(__file__).resolve().parent.parent
 
-# Use the Virne copy next to this folder when Virne is not installed
-if importlib.util.find_spec("virne") is None:
-    sys.path.insert(0, str(CN_DIR / "virne"))
+# Put the Virne copy next to this folder first, so the cn virne folder itself is never taken for the package
+VIRNE_COPY = str(CN_DIR / "virne")
+if VIRNE_COPY not in sys.path:
+    sys.path.insert(0, VIRNE_COPY)
 
 import networkx as nx
 from hydra import compose, initialize_config_dir
