@@ -16,9 +16,9 @@ FAR = 10**6
 # Constraint search over virtual nodes, each one needs its own physical node
 @SolverRegistry.register(solver_name="csp_only", solver_type="heuristic")
 class CspSolver(Solver):
-    # Search nodes and seconds allowed for one request
+    # Search nodes allowed for one request, the time limit is only a safety net so results do not depend on the machine
     MAX_NODES = 2000
-    TIME_LIMIT = 1.0
+    TIME_LIMIT = 10.0
     # Shrink the domains of neighbours after each choice
     FORWARD_CHECK = True
 
@@ -174,8 +174,8 @@ class CspTabuSolver(CspSolver):
     ITERATIONS = 30
     SAMPLE = 12
     TENURE = 7
-    # Seconds allowed for the tabu search of one request
-    TABU_TIME = 1.0
+    # Safety net for the tabu search of one request, the step and sample counts are the real budget
+    TABU_TIME = 10.0
 
     # A random relocate or swap move as a list of virtual node and new physical node pairs, or None
     def random_move(self, v_net, current, candidates):
