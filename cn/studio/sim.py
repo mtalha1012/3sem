@@ -1,10 +1,10 @@
 import threading
 import time
 
+# The studio module comes first, it makes sure Virne can be imported
+from . import vne
 from virne.core.environment import SolutionStepEnvironment
 from virne.system.base_system import BaseSystem
-
-from . import vne
 
 
 # One short online simulation through the Virne environment, run in a background thread
