@@ -1,0 +1,27 @@
+name: cn
+
+on:
+  push:
+    branches: [main]
+    paths: ["cn/**", ".github/workflows/cn.yml"]
+  pull_request:
+    paths: ["cn/**", ".github/workflows/cn.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU torch first so pip does not fetch the CUDA build
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install our Virne copy
+        run: python -m pip install -e cn/virne pytest
+      - name: Test
+        shell: bash
+        run: |
+          files="cn/tests"
+          if [ -f cn/virne/tests/solver/test_csp_tabu.py ]; then files="$files cn/virne/tests/solver/test_csp_tabu.py"; fi
+          python -m pytest $files -q

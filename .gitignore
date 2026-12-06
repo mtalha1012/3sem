@@ -5,3 +5,5 @@ ai/results/
 build/
 *.egg-info/
 .venv/
+cn/results/
+!cn/results/final/
