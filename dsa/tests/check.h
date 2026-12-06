@@ -65,7 +65,7 @@ void check_throws(Body body, const char* expect, const char* text, const char* f
     [[maybe_unused]] static bool registered_##name = add_test_case(#name, test_##name); \
     static void test_##name()
 
-#define CHECK(cond) check_true((cond), #cond, __FILE__, __LINE__)
+#define CHECK(...) check_true((__VA_ARGS__), #__VA_ARGS__, __FILE__, __LINE__)
 #define CHECK_EQ(a, b) check_equal((a), (b), #a " == " #b, __FILE__, __LINE__)
 #define CHECK_THROWS(expr, expect) check_throws([&]() { expr; }, expect, #expr, __FILE__, __LINE__)
 
