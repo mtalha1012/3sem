@@ -3,9 +3,9 @@ name: dsa
 on:
   push:
     branches: [main]
-    paths: ["dsa/**", "ai/data/**", "scripts/**", ".github/workflows/dsa.yml"]
+    paths: ["dsa/**", "ai/data/**", "ai/bbopt/studio/static/**", "scripts/**", ".github/workflows/dsa.yml"]
   pull_request:
-    paths: ["dsa/**", "ai/data/**", "scripts/**", ".github/workflows/dsa.yml"]
+    paths: ["dsa/**", "ai/data/**", "ai/bbopt/studio/static/**", "scripts/**", ".github/workflows/dsa.yml"]
 
 jobs:
   build:
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compare ai and dsa data
+      - name: Compare the shared data and page files
         run: python scripts/check_shared_data.py
       - name: Check comment rules in the C code and scripts
         run: python scripts/check_style.py

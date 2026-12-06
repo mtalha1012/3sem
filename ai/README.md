@@ -40,6 +40,23 @@ Exit code 0 means the build was verified, 1 means it was not (or the circuit doe
 | `--no-morph`, `--no-strip-aware` | Turn off gate morphing or strip-aware placement (ablations) |
 | `--time SECONDS`, `--seed N` | Search time limit (default 60) and random seed |
 
+## Breadboard Studio, the GUI
+
+```bash
+python -m bbopt studio              # opens http://127.0.0.1:8765 in the browser
+python -m bbopt studio --precompute # saves the best build of the 10 test circuits for the library, about 10 minutes
+```
+
+The page runs on the standard library web server and needs no internet. It offers:
+
+- Four ways to give a function: a truth table editor (click or type 0, 1, x, paste from a spreadsheet), expressions in file or textbook notation (`A'B + AB'`, `m(1,2) + d(3)`, `M(0,3)`), the 10 test circuits with their saved best builds, or several test circuits combined on one board with shared inputs.
+- K-maps with the prime implicants and the chosen cover drawn as loops.
+- The board: flip the switches and the LEDs and wires show the logic levels. Hover a wire to trace its net, click a chip for its pin-out.
+- A schematic with every gate labelled by its chip and slot, the search story (every candidate, A*, CGP, placement, wiring, verification), a step by step build mode, and a compare view that runs several gate methods side by side.
+- Parts bill with editable chip prices, and downloads of the circuit file, guide, SVG, stats, parts CSV and the full result.
+
+`python -m bbopt studio --port 9000 --no-browser` changes the port and skips opening the browser. The page logic has its own tests: `node --test tests/studio_logic.test.js`.
+
 ## Circuit file format
 
 ```

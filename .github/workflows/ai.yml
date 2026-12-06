@@ -25,3 +25,5 @@ jobs:
           python -m pytest ai/tests -q || code=$?
           # Exit code 5 means no tests were collected, which is fine before Task 1
           if [ "${code:-0}" != "0" ] && [ "${code}" != "5" ]; then exit "$code"; fi
+      - name: Test the page logic
+        run: node --test ai/tests/studio_logic.test.js
