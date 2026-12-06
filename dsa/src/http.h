@@ -9,7 +9,7 @@
 const char* const JSON_TYPE = "application/json; charset=utf-8";
 
 // Seconds to wait for a slow or silent browser connection before giving up on it
-const int READ_TIMEOUT_SECONDS = 3;
+const int READ_TIMEOUT_SECONDS = 1;
 
 // Biggest request head and body we accept, a circuit file is far smaller
 const int MAX_HEAD_BYTES = 64 * 1024;
