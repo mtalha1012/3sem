@@ -608,7 +608,7 @@
     return colours;
   }
 
-  // What drives each signal, as text like n5 = A NAND B
+  // What drives each signal, as text like n5 equals A NAND B
   function driverText(r, name) {
     const s = r.signals.find((x) => x.name === name);
     if (!s) {

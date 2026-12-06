@@ -1,4 +1,4 @@
-// Tests for the page logic of Breadboard Studio, run with node --test
+// Tests for the page logic of Breadboard Studio, run them with node test
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");

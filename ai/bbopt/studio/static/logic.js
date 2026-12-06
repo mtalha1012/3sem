@@ -211,7 +211,7 @@
     return go(tree, 0);
   }
 
-  // Read a list like 1,2 4-6 into row numbers, checking they fit
+  // Read a list of row numbers and ranges into rows, checking they fit
   function parseRowList(text, n, col) {
     const rows = [];
     const limit = 1 << n;
@@ -565,7 +565,7 @@
     return (row & ~imp[1]) === imp[0];
   }
 
-  // One product term written for people, like A B' Cin
+  // One product term written for people, with a prime mark for each NOT
   function termText(imp, inputs) {
     const n = inputs.length;
     const parts = [];
@@ -615,7 +615,7 @@
     return pin <= 7 ? ["f", col + pin - 1] : ["e", col + 14 - pin];
   }
 
-  // Build steps in the same order as guide.txt, each with the holes it touches
+  // Build steps in the same order as the guide file, each with the holes it touches
   function guideSteps(r) {
     const steps = [];
     steps.push({ kind: "power", text: "Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.", holes: [["T+", 63], ["B+", 63], ["T-", 63], ["B-", 63]] });
