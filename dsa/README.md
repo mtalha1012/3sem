@@ -34,6 +34,26 @@ With Visual Studio the program is at `build/Release/bbopt.exe`. The options, the
 | `--no-morph`, `--no-strip-aware` | Turn off gate morphing or strip-aware placement |
 | `--time SECONDS`, `--seed N`, `--catalog FILE` | Search time limit (default 60), random seed, chip file (default `data/chips.txt`) |
 
+## GUI
+
+The same front end as the Python version, Breadboard Studio, served by this engine on your own machine.
+
+```bash
+build/bbopt studio                    # serves http://127.0.0.1:8765/ and opens the browser
+build/bbopt studio --port 9000 --no-browser
+build/bbopt studio --precompute --time 60   # saves the best build of the 10 library circuits to ui/cache
+```
+
+The page files live in `ui/` (an exact copy of `ai/bbopt/studio/static/`) and saved builds in `ui/cache/`. CMake builds the full paths of `ui/` and `data/` into the program, so it works from any folder; `--ui DIR` serves another page folder. The server listens on 127.0.0.1 only and answers one request at a time.
+
+| File | What it does |
+|---|---|
+| `src/http` | Blocking HTTP/1.1 server on plain sockets (Winsock on Windows, POSIX elsewhere): read the head up to the blank line, then `Content-Length` bytes of body, answer with `Connection: close` |
+| `src/json` | JSON writer that builds a `std::string` and adds the commas itself |
+| `src/studio` | The API routes, the same as the Python version (`GET /api/info`, `/api/library`, `/api/cached?id=`, `POST /api/parse`, `/api/solve?...`), with `"engine": "cpp"`. Any other GET is a file from `ui/`, never one outside it |
+
+The routes and JSON shapes are in `docs/plans/2026-12-06-studio-ui.md`. `solve` takes an optional `SearchTrace` that records every candidate circuit and what branch and bound did with it, for the search view.
+
 ## Our data structures (`ds/`)
 
 | File | Structure | Used for |
@@ -63,13 +83,14 @@ Each file ports the Python module of the same name in `ai/bbopt/`.
 | 5. Verify | `verify` | Union-find over strips, driver checks, Kahn's sort, bit-parallel simulation |
 | Whole build | `optimize`, `build`, `cost` | Candidates sorted by chip cost, branch and bound |
 | Output | `guide`, `svg`, `main` | Wiring guide, SVG picture, statistics, the command |
+| GUI | `json`, `http`, `studio` | JSON writer, socket server, the Breadboard Studio API |
 
 ## Choices made in the port
 
 1. **Same tie-breaks as Python.** Insertion-ordered hash map, stable sort, heap entries compared field by field like Python tuples, and hole rows and strip halves that sort in the same order as Python's strings. The full SOP build of every circuit costs exactly what it costs in Python.
 2. **A* nodes live in one array.** Each node stores only its newest gate and its parent's index. Indices, not pointers, because a growing array moves its items. A cap of 6 million nodes stops the search as if it ran out of time, so memory stays bounded.
 3. **Random numbers differ.** `std::mt19937` replaces Python's generator, so CGP and the wire improvement make different random choices per seed. The tests check properties instead: correct results, costs that never go up, and the 2-chip full adder found within 30 seconds. In practice all five seeds find it within 20 seconds, where Python found it on three of five in 30.
-4. **Allowed headers.** `std::string`, file streams and `<iostream>` (allowed by the instructor), plus `<cstdint>`, `<chrono>`, `<random>`, `<cmath>`, `<stdexcept>` and `<filesystem>` (only to create the output folder). These are not containers.
+4. **Allowed headers.** `std::string`, file streams and `<iostream>` (allowed by the instructor), plus `<cstdint>`, `<chrono>`, `<random>`, `<cmath>`, `<stdexcept>` and `<filesystem>` (only to create the output folder and to check that a page file is a regular file), plus `<sstream>` to build text, `<functional>` for the server's request handler and the system socket headers. These are not containers.
 
 ## Parity with the Python version
 
