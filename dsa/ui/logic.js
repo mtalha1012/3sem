@@ -130,7 +130,7 @@
       return node;
     };
     const unary = () => postfix(atom());
-    // A term that starts right after another one, like the B in A'B, is joined to it with and
+    // A term that starts right after another one, like B after A prime, is joined to it with and
     const startsTerm = (tok) => tok && ["id", "const", "not", "("].includes(tok.t);
     const andExpr = () => {
       let left = unary();
