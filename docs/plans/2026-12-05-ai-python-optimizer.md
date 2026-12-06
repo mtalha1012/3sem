@@ -10,7 +10,7 @@
 
 **Spec:** `docs/design/2026-11-16-design.md`
 
-**Later plans:** the C++ port (DSA) is planned on 14 Dec from the finished Python code. The Virne solver (CN) is planned by 13 Dec.
+**Later plans:** the C++ port (DSA) is in `docs/plans/2026-12-06-dsa-cpp-port.md`. The Virne solver (CN) is in `docs/plans/2026-12-06-cn-virne-solver.md`.
 
 ## Global Constraints
 
