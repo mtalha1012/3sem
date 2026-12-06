@@ -78,8 +78,8 @@ TEST(bad_expr_raises) {
 TEST(all_ten_circuits_load) {
     for (const std::string& name : ten_circuits()) {
         Spec s = load_spec(circuit_path(name));
-        CHECK(s.n() >= 1 && s.n() <= 5);
-        CHECK(s.outputs.size() >= 1 && s.outputs.size() <= 4);
+        CHECK(s.n() >= 1 && s.n() <= 6);
+        CHECK(s.outputs.size() >= 1 && s.outputs.size() <= 8);
         CHECK(s.name == name);
     }
 }
@@ -93,6 +93,27 @@ TEST(dont_cares_are_read) {
 
 TEST(bad_line_names_the_line) {
     CHECK_THROWS(parse_spec_text("name x\ninputs A B\noutputs Y\nminterms Y 1 9\n"), "line 4");
+}
+
+TEST(six_inputs_parse_and_seven_are_refused) {
+    Spec s = parse_spec_text("name p\ninputs A B C D E F\noutputs P\nminterms P 0 63\n");
+    CHECK_EQ(s.n(), 6);
+    CHECK_EQ(s.on[0], 0x8000000000000001ull);
+    CHECK_THROWS(parse_spec_text("name p\ninputs A B C D E F G\noutputs P\nminterms P 1\n"),
+                 "a circuit needs 1 to 6 inputs");
+    CHECK_THROWS(parse_spec_text("name p\ninputs A B C D E F\noutputs P\nminterms P 64\n"), "too big");
+}
+
+TEST(eight_outputs_parse_and_nine_are_refused) {
+    std::string eight = "name w\ninputs A B\noutputs Q R S T U V W X\n";
+    for (const char* out : {"Q", "R", "S", "T", "U", "V", "W", "X"}) {
+        eight += std::string("expr ") + out + " = A & B\n";
+    }
+    Spec s = parse_spec_text(eight);
+    CHECK_EQ(s.outputs.size(), 8);
+    CHECK_EQ(s.on[7], 0x8u);
+    CHECK_THROWS(parse_spec_text("name w\ninputs A B\noutputs Q R S T U V W X Y\n"),
+                 "a circuit needs 1 to 8 outputs");
 }
 
 TEST(output_without_definition_is_an_error) {
