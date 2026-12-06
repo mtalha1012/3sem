@@ -28,8 +28,25 @@ virne solver.solver_name=csp_tabu v_sim_setting.num_v_nets=1000 training.use_cud
 
 The summary is written under `results/virne/<solver>/`.
 
+## VNE Studio, the demo page
+
+```bash
+cd cn
+.venv/bin/python -m studio                 # on Windows use .venv\Scripts\python -m studio
+```
+
+It loads Virne, builds the network and opens `http://127.0.0.1:8766/` in the browser. Everything runs on this computer and works offline. Options: `--port 8800`, `--no-browser`, and `--results <folder>` to show charts from a folder other than `results/final`.
+
+- **Map**: the physical network, Waxman 100 from its generated positions or GEANT from its coordinates. A darker node has less free CPU, a thinner link less free bandwidth. Scroll to zoom, drag to pan, hover for the numbers.
+- **Request and solvers**: make a request from Virne's generator with a seed, then solve it with two solvers at once. The map shows the chosen answer in amber, the inspector compares cost, revenue, revenue to cost and time. Deploy fills the network, so later requests get harder. A deployed request can be released again.
+- **How CSP found it**: steps through our search, the MRV choice, each value tried, the domains forward checking prunes, backtracks and routing failures, then every tabu step with the cost curve. Our solvers record these steps only when the studio asks for a trace, so experiment runs are unchanged.
+- **Simulation**: a short online run, 100 to 300 requests, through Virne's own environment, with live acceptance and revenue to cost charts for one or two solvers on the same requests.
+- **Results**: the saved charts and table from `results/final`.
+
+Keys: 1 to 4 switch views, N makes a request, Ctrl Enter solves, D deploys, F fits the map, arrows and space step through the search.
+
 ## Test
 
 ```bash
-pytest tests virne/tests/solver/test_csp_tabu.py -q
+pytest tests virne/tests/solver/test_csp_tabu.py -q    # tests/test_studio.py covers the studio
 ```
