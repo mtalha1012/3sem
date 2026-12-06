@@ -12,6 +12,7 @@
 #include "src/optimize.h"
 #include "src/place.h"
 #include "src/spec_io.h"
+#include "src/studio.h"
 #include "src/svg.h"
 #include "src/synth.h"
 #include "src/text.h"
@@ -35,7 +36,8 @@ struct Args {
 static void usage() {
     std::cerr << "usage: bbopt solve CIRCUIT [--out DIR] [--mode price|expected] [--no-morph] [--no-strip-aware]\n"
                  "                    [--gates sop|canonical|formula|astar|ucs|greedy|cgp|best]\n"
-                 "                    [--improve none|hc|sa|tabu] [--time SECONDS] [--seed N] [--catalog FILE]\n";
+                 "                    [--improve none|hc|sa|tabu] [--time SECONDS] [--seed N] [--catalog FILE]\n"
+                 "       bbopt studio [--port N] [--no-browser] [--precompute] [--time SECONDS] [--ui DIR]\n";
 }
 
 // True when the word is one of the allowed choices
@@ -150,8 +152,98 @@ static Build run_solve(const Spec& spec, const Catalog& cat, const Args& a) {
     return b;
 }
 
+// Everything the studio command can set
+struct StudioArgs {
+    int port = STUDIO_PORT;
+    bool open_browser = true;
+    bool precompute = false;
+    // Search time per circuit for precompute
+    double time = 60.0;
+    StudioPaths paths;
+};
+
+// Read the studio options, throws on anything it does not understand
+static StudioArgs parse_studio_args(int argc, char** argv) {
+    StudioArgs s;
+    for (int i = 2; i < argc; i++) {
+        std::string flag = argv[i];
+        // The value after a flag that needs one
+        auto value = [&]() {
+            if (i + 1 >= argc) {
+                throw std::runtime_error(flag + " needs a value");
+            }
+            return std::string(argv[++i]);
+        };
+        if (flag == "--port") {
+            s.port = parse_int(value());
+            if (s.port < 0 || s.port > 65535) {
+                throw std::runtime_error("bad --port " + std::to_string(s.port));
+            }
+        } else if (flag == "--no-browser") {
+            s.open_browser = false;
+        } else if (flag == "--precompute") {
+            s.precompute = true;
+        } else if (flag == "--time") {
+            s.time = parse_double(value());
+        } else if (flag == "--ui") {
+            s.paths.ui = value();
+        } else {
+            throw std::runtime_error("unknown option " + flag);
+        }
+    }
+    return s;
+}
+
+// Open a web address in the default browser, a failure only prints a hint
+static void open_in_browser(const std::string& url) {
+#ifdef _WIN32
+    std::string command = "start \"\" \"" + url + "\"";
+#else
+    std::string command = "xdg-open \"" + url + "\" > /dev/null 2>&1 &";
+#endif
+    int code = std::system(command.c_str());
+    if (code != 0) {
+        std::cout << "Could not open a browser, open the address above yourself\n";
+    }
+}
+
+// Start the GUI, or save the library builds it shows
+static int run_studio(int argc, char** argv) {
+    StudioArgs s;
+    try {
+        s = parse_studio_args(argc, argv);
+    } catch (const std::exception& err) {
+        std::cerr << "bad input: " << err.what() << "\n";
+        usage();
+        return 2;
+    }
+    try {
+        if (s.precompute) {
+            precompute(s.paths, s.time);
+            return 0;
+        }
+        HttpServer server(s.port);
+        std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/";
+        std::cout << "Breadboard Studio is running at " << url << ", press Ctrl+C to stop" << std::endl;
+        if (s.open_browser) {
+            open_in_browser(url);
+        }
+        StudioPaths paths = s.paths;
+        server.run([paths](const std::string& method, const std::string& target, const std::string& body) {
+            return studio_handle(paths, method, target, body);
+        });
+    } catch (const std::exception& err) {
+        std::cerr << "studio stopped: " << err.what() << "\n";
+        return 1;
+    }
+    return 0;
+}
+
 // Run the command and return the exit code
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "studio") {
+        return run_studio(argc, argv);
+    }
     Args a;
     Spec spec;
     Catalog cat;
