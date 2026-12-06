@@ -13,3 +13,6 @@ Everything here is unchanged from upstream except the files listed below. Every 
 
 | File | Change |
 |---|---|
+| `virne/solver/heuristic/csp_tabu.py` | New. Our `csp_only`, `bt_only` and `csp_tabu` solvers |
+| `virne/solver/heuristic/__init__.py` | Imports the three new solvers so they register |
+| `tests/solver/test_csp_tabu.py` | New. Tests for the three solvers |
