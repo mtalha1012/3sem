@@ -205,12 +205,12 @@ def parse_spec(text: str) -> Spec:
                 name = words[1]
             elif key == "inputs":
                 inputs = tuple(words[1:])
-                if not 1 <= len(inputs) <= 5:
-                    raise ValueError("a circuit needs 1 to 5 inputs")
+                if not 1 <= len(inputs) <= 6:
+                    raise ValueError("a circuit needs 1 to 6 inputs")
             elif key == "outputs":
                 outputs = tuple(words[1:])
-                if not 1 <= len(outputs) <= 4:
-                    raise ValueError("a circuit needs 1 to 4 outputs")
+                if not 1 <= len(outputs) <= 8:
+                    raise ValueError("a circuit needs 1 to 8 outputs")
             elif key in ("minterms", "expr", "dontcares"):
                 if not inputs or not outputs:
                     raise ValueError("inputs and outputs must come first")

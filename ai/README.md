@@ -1,6 +1,6 @@
 # bbopt: breadboard optimizer (AI project)
 
-Give it a Boolean function with up to 5 inputs and 4 outputs. It returns the cheapest verified build it can find on one 830-point breadboard: which 74-series chips to buy, where each chip sits, every wire hole to hole, and a check that the physical build is correct.
+Give it a Boolean function with up to 6 inputs and 8 outputs. It returns the cheapest verified build it can find on one 830-point breadboard: which 74-series chips to buy, where each chip sits, every wire hole to hole, and a check that the physical build is correct.
 
 Python 3.12 or newer, standard library only. matplotlib is used only in `experiments/`.
 
@@ -82,7 +82,7 @@ In row `r`, input `i` has the value of bit `n-1-i` of `r`, so the first input is
 | 5. Verify | `verify.py` | Union-find over strips, driver checks, Kahn's topological sort, bit-parallel simulation of every row |
 | Whole build | `optimize.py` | Candidates sorted by chip cost; branch and bound skips any whose chips alone cost more than the best build |
 
-Every signal is one integer holding its whole truth table (32 bits for 5 inputs). `verify` only looks at the physical build (chips, wires, switches and LEDs), never at the logic circuit.
+Every signal is one integer holding its whole truth table (64 bits for 6 inputs). `verify` only looks at the physical build (chips, wires, switches and LEDs), never at the logic circuit.
 
 ### Breadboard model
 
@@ -107,6 +107,7 @@ These are places where the plan left a choice open, or where following it litera
 9. **Verification also checks that no hole holds two things and no strip holds more than 5.**
 10. **The formula as written is a candidate too.** When an output is given as `expr`, the expression is also built gate for gate (repeated parts shared, constants folded). The comparator's file factors it with XOR, so its formula circuit needs 5 chips where the SOP needs 8. In the first full experiment run, before this existed, the whole-build search failed to fit the comparator on 2 of 5 seeds under load, and on 5 of 5 without gate morphing. Use `--gates formula` to build it on its own.
 11. **A comment-rule test (`tests/test_style.py`)** enforces the CLAUDE.md comment rules on every Python and data file in `ai/`.
+12. **The limits were raised from 5 inputs and 4 outputs to 6 and 8 after the experiments.** Six inputs is as far as one 64-bit truth table goes, which the C++ port relies on. Each extra switch or LED takes one board column, so the board still holds 5 to 7 chips. With 6 inputs A* rarely proves a circuit cheapest within the time limit, so genetic programming usually finds the answer, and every build is still verified. The 10 experiment circuits stay within the old limits, so the experiment results are unchanged.
 
 ## Still to do by people
 

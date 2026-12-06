@@ -60,3 +60,19 @@ def test_output_without_definition_is_an_error():
     text = "name x\ninputs A B\noutputs Y Z\nminterms Y 1\n"
     with pytest.raises(ValueError, match="Z"):
         parse_spec(text)
+
+
+def test_six_inputs_and_eight_outputs_are_allowed():
+    text = "name wide\ninputs A B C D E F\noutputs " + " ".join(f"Y{k}" for k in range(8)) + "\n"
+    text += "".join(f"expr Y{k} = A ^ F\n" for k in range(8))
+    s = parse_spec(text)
+    assert s.n == 6 and len(s.outputs) == 8
+    assert s.on["Y0"] == sum(1 << r for r in range(64) if (r >> 5 & 1) ^ (r & 1))
+
+
+def test_seven_inputs_or_nine_outputs_are_refused():
+    with pytest.raises(ValueError, match="1 to 6 inputs"):
+        parse_spec("name x\ninputs A B C D E F G\noutputs Y\nexpr Y = A\n")
+    nine = " ".join(f"Y{k}" for k in range(9))
+    with pytest.raises(ValueError, match="1 to 8 outputs"):
+        parse_spec(f"name x\ninputs A\noutputs {nine}\n")

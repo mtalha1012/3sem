@@ -81,8 +81,9 @@ def test_solve_result_has_every_part():
 def test_signal_masks_match_the_spec():
     _, r = api.handle("POST", "/api/solve?gates=sop", HALF_ADDER)
     masks = {s["id"]: s["mask"] for s in r["signals"]}
+    assert all(isinstance(m, str) for m in masks.values())
     s_mask = masks[r["circuit"]["outputs"]["S"]]
-    assert s_mask == 0b0110
+    assert s_mask == "6"
 
 
 def test_best_records_every_candidate():
@@ -119,7 +120,7 @@ def test_library_lists_the_ten_circuits():
 def test_info_lists_chips_and_methods():
     _, info = api.handle("GET", "/api/info", "")
     assert info["engine"] == "python"
-    assert info["limits"] == {"inputs": 5, "outputs": 4}
+    assert info["limits"] == {"inputs": 6, "outputs": 8}
     assert {c["part"] for c in info["chips"]} >= {"7400", "7404"}
     assert info["gates"][0] == "best"
 
@@ -147,3 +148,13 @@ def test_server_answers_over_http():
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_six_input_parity_solves_with_hex_masks():
+    text = "name parity_6\ninputs A B C D E F\noutputs P\nexpr P = A ^ B ^ C ^ D ^ E ^ F\n"
+    status, r = api.handle("POST", "/api/solve?gates=formula", text)
+    assert status == 200
+    assert r["verified"] is True
+    assert len(r["chips"]) == 2
+    p_mask = int(r["signals"][r["circuit"]["outputs"]["P"]]["mask"], 16)
+    assert p_mask == sum(1 << row for row in range(64) if bin(row).count("1") % 2)

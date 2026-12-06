@@ -1109,18 +1109,21 @@
     const lay = L.kmapLayout(n);
     const CELL = 46;
     const left = 64;
-    const top = 50;
     const terms = mini ? (showAll ? mini.primes : mini.cover) : [];
     const pieces = [];
-    let x0 = 0;
     const rowLabel = spec.inputs.slice(lay.lead, lay.lead + lay.rowVars).join("");
     const colLabel = spec.inputs.slice(lay.lead + lay.rowVars).join("");
     const mapW = lay.maps[0].cols.length * CELL;
     const mapH = lay.maps[0].rows.length * CELL;
-    lay.maps.forEach((m) => {
-      const ox = left + x0;
+    // Six inputs give four maps in a 2 by 2 grid, the first fixed input picks the grid row and the second the column
+    const gridCols = lay.lead === 2 ? 2 : lay.maps.length;
+    const gridRows = Math.ceil(lay.maps.length / gridCols);
+    lay.maps.forEach((m, mi) => {
+      const ox = left + (mi % gridCols) * (mapW + 56);
+      const top = 50 + Math.floor(mi / gridCols) * (mapH + 62);
       if (m.fixed !== null) {
-        pieces.push(`<text x="${ox + mapW / 2}" y="16" text-anchor="middle" font-size="12" fill="var(--ink-2)" font-family="var(--mono)">${esc(spec.inputs[0])} = ${m.fixed}</text>`);
+        const fixedText = spec.inputs.slice(0, lay.lead).map((name, k) => `${name} = ${(m.fixed >> (lay.lead - 1 - k)) & 1}`).join(", ");
+        pieces.push(`<text x="${ox + mapW / 2}" y="${top - 34}" text-anchor="middle" font-size="12" fill="var(--ink-2)" font-family="var(--mono)">${esc(fixedText)}</text>`);
       }
       pieces.push(`<text x="${ox - 8}" y="${top - 10}" text-anchor="end" font-size="11" fill="var(--ink-3)" font-family="var(--mono)">${esc(rowLabel || "")}\\${esc(colLabel)}</text>`);
       m.cols.forEach((code, ci) => {
@@ -1169,10 +1172,9 @@
           }
         }
       });
-      x0 += mapW + 56;
     });
-    const W = left + x0;
-    const H = top + mapH + 12;
+    const W = left + gridCols * (mapW + 56);
+    const H = 50 + gridRows * (mapH + 62) - 50;
     return fixVars(`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="K map of ${esc(out)}">${pieces.join("")}</svg>`);
   }
 
