@@ -175,8 +175,10 @@ static bool random_move(const Circuit& c, const Spec& spec, const Placement& p, 
     } else {
         Vec<std::string> names = io_names(spec);
         std::string name = names[rng.randrange(names.size())];
+        // Keep the map in a variable, a loop over a reference into a temporary would read freed memory
+        HashMap<std::string, Vec<Strip>> legal = legal_io_strips(c, spec, q, cat, strip_aware);
         Vec<Strip> options;
-        for (const Strip& s : legal_io_strips(c, spec, q, cat, strip_aware).get(name)) {
+        for (const Strip& s : legal.get(name)) {
             if (s != q.io_strip.get(name)) {
                 options.push(s);
             }

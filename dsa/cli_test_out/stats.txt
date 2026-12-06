@@ -13,5 +13,5 @@ wires=55
 wire_length=417
 place_nodes=18
 place_backtracks=0
-seconds=0.0035
+seconds=0.0040
 note=Failure probabilities and repair cost are our own assumptions, not measured values.

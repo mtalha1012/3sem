@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdexcept>
+#include <utility>
 
 #include "ds/hash.h"
 #include "ds/vec.h"
@@ -51,7 +52,8 @@ public:
     }
 
     // Set the value for a key, keeping its old position if it was there
-    void put(const K& key, const V& value) { (*this)[key] = value; }
+    // The value is a copy, so passing a value from this same map is safe even when the map grows
+    void put(const K& key, V value) { (*this)[key] = std::move(value); }
 
     // Remove a key, a later insert of the same key goes to the end
     bool erase(const K& key) {
