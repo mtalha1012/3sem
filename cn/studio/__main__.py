@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from . import api
+from . import api, vne
 from .server import serve
 
 
@@ -16,6 +16,10 @@ def main():
     # Build the network now so the first page load is quick
     print("Loading Virne and the network", flush=True)
     api.studio()
+    # Another install of Virne would lack the search trace of our solvers
+    used = Path(vne.virne.__file__).resolve().parent
+    if used != (vne.CN_DIR / "virne" / "virne").resolve():
+        print(f"Warning, Virne is loaded from {used}, run pip install -e virne in this folder to use this copy")
     serve(port=args.port, open_browser=not args.no_browser)
 
 
