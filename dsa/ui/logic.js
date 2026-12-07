@@ -634,8 +634,8 @@
   // Build steps in the same order as the guide file, each with the holes it touches
   function guideSteps(r) {
     const steps = [];
-    steps.push({ kind: "power", text: "Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.", holes: [["T+", 63], ["B+", 63], ["T-", 63], ["B-", 63]] });
-    steps.push({ kind: "power", text: "Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.", holes: [["T+", 1], ["T-", 1]] });
+    steps.push({ kind: "power", text: "Join the top outer rail to the bottom outer rail, and the top inner rail to the bottom inner rail, at the right edge of the board. The outer rails are the plus rails and the inner rails next to the chips are the minus rails.", holes: [["T+", 63], ["B+", 63], ["T-", 63], ["B-", 63]] });
+    steps.push({ kind: "power", text: "Connect the 5 V supply to an outer rail and 0 V to an inner rail. Do not switch it on yet. The red and blue lines printed on the board do not matter.", holes: [["T+", 1], ["T-", 1]] });
     const order = r.chips.map((c, i) => i).sort((a, b) => r.chips[a].col - r.chips[b].col);
     for (const ci of order) {
       const c = r.chips[ci];
