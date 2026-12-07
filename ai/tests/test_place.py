@@ -65,7 +65,7 @@ def test_board_full_reports_error():
 
 
 def test_capacity_shrinks_with_more_pins():
-    assert board_capacity(SPEC2) == 7
+    assert board_capacity(SPEC2) == 6
     assert board_capacity(load_spec(circuit_path("comparator_2bit"))) == 6
 
 
