@@ -36,18 +36,18 @@ def first_chip_col(spec: Spec) -> int:
     return spec.n + 2
 
 
-# How many chips fit between the switches and the LEDs, with one empty column between chips
+# How many chips fit between the switches and the LEDs, with two empty columns between chips
 def board_capacity(spec: Spec) -> int:
     room = COLUMNS - len(spec.outputs) - 1 - (first_chip_col(spec) + 6)
     if room < 0:
         return 0
-    return room // 8 + 1
+    return room // 9 + 1
 
 
-# The columns chips use, one empty column apart
+# The columns chips use, two empty columns apart
 def chip_columns(spec: Spec, count: int) -> list[int]:
     start = first_chip_col(spec)
-    return [start + 8 * k for k in range(count)]
+    return [start + 9 * k for k in range(count)]
 
 
 # Default strip for each switch and LED, switches on the left and LEDs on the right

@@ -187,3 +187,35 @@ def improve(c: Circuit, spec: Spec, p: Placement, cat: Catalog, method: Method, 
             best, best_cost = current, current_cost
         history.append(current_cost)
     return best, history
+
+
+# How the routed wires of a placement rank, wires that are missing or share a hole matter most, then crossings
+def route_key(p: Placement, w, cat: Catalog, mode: CostMode) -> tuple:
+    return (w.unrouted + w.overlaps, w.crossings, cost(p, w, cat, mode).total)
+
+
+# Move gates and chips at random and keep what makes the routed wires cleaner, so no wire has to share a hole
+def polish_routing(c: Circuit, spec: Spec, p: Placement, w, cat: Catalog, *, seed: int = 0,
+                   mode: CostMode = "price", morph: bool = True, strip_aware: bool = True,
+                   seconds: float = 20.0, tries: int = 200):
+    began = time.perf_counter()
+    rng = random.Random(seed)
+    best, best_wiring = p, w
+    best_key = route_key(p, w, cat, mode)
+    for _ in range(tries):
+        if best_key[0] == 0:
+            break
+        if time.perf_counter() - began > seconds:
+            break
+        move = random_move(c, spec, best, cat, rng, morph, strip_aware)
+        if move is None:
+            continue
+        q = move[0]
+        try:
+            q_wiring = wire(c, spec, q, cat, route=True)
+        except RuntimeError:
+            continue
+        key = route_key(q, q_wiring, cat, mode)
+        if key < best_key:
+            best, best_wiring, best_key = q, q_wiring, key
+    return best, best_wiring
