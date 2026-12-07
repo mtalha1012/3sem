@@ -1,7 +1,7 @@
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from .board import BOTTOM_ROWS, COLUMNS, RAIL_ROWS, ROW_Y, TOP_ROWS, Hole, pin_hole
+from .board import BOTTOM_ROWS, COLUMNS, RAIL_ROWS, ROW_Y, TOP_ROWS, Hole, pin_hole, row_y
 from .build import Build
 
 # Distance between holes in pixels
@@ -15,7 +15,7 @@ NET_COLOURS = {"VCC": "#d62728", "GND": "#222222"}
 # Pixel position of a hole
 def xy(h: Hole) -> tuple[float, float]:
     row, col = h
-    return MARGIN + (col - 1) * PITCH, MARGIN + ROW_Y[row] * PITCH
+    return MARGIN + (col - 1) * PITCH, MARGIN + row_y(row) * PITCH
 
 
 # Write a top view of the board as an SVG file

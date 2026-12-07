@@ -3,6 +3,8 @@
 # Each column half is one strip of 5 connected holes
 # There are two power rails above row a and two below row j
 # We assume the top and bottom rails are joined at the board edge, so all plus holes are VCC and all minus holes are GND
+# The two rails next to the chips are minus and the two outer rails are plus, because most rail wires go to ground
+# The printed red and blue lines on a real board do not matter, we only need the right voltage on each rail
 
 Hole = tuple[str, int]
 Strip = tuple[int, str]
@@ -16,8 +18,8 @@ RAIL_ROWS = ("T+", "T-", "B+", "B-")
 VCC_STRIP: Strip = (0, "+")
 GND_STRIP: Strip = (0, "-")
 
-# Height of each row, the centre gap counts as one extra step
-ROW_Y = {"T+": 0, "T-": 1, "B+": 13, "B-": 14}
+# Height of each row, the centre gap counts as one extra step, rails are listed outer rail first
+ROW_Y = {"T+": 0, "T-": 1, "B-": 13, "B+": 14}
 for _i, _r in enumerate(TOP_ROWS):
     ROW_Y[_r] = 2 + _i
 for _i, _r in enumerate(BOTTOM_ROWS):
@@ -25,6 +27,25 @@ for _i, _r in enumerate(BOTTOM_ROWS):
 
 # Rows in order from top to bottom, used by the router
 ROWS_IN_ORDER = sorted(ROW_Y, key=lambda r: ROW_Y[r])
+
+# Height of the lane under each row, a wire can run along a lane between two rows of holes
+LANE_Y = {f"{r}.5": (ROW_Y[r] + ROW_Y[n]) / 2 for r, n in zip(ROWS_IN_ORDER, ROWS_IN_ORDER[1:])}
+
+# Every row and lane from top to bottom, this is the grid the wires are routed on
+LATTICE_ROWS = []
+for _r in ROWS_IN_ORDER:
+    LATTICE_ROWS.append(_r)
+    if f"{_r}.5" in LANE_Y:
+        LATTICE_ROWS.append(f"{_r}.5")
+LATTICE_INDEX = {r: i for i, r in enumerate(LATTICE_ROWS)}
+
+
+# Height of a row or of a lane
+def row_y(row: str) -> float:
+    return ROW_Y[row] if row in ROW_Y else LANE_Y[row]
+# Height of a row or of a lane
+def row_y(row: str) -> float:
+    return ROW_Y[row] if row in ROW_Y else LANE_Y[row]
 
 
 # The hole of a chip pin, pins 1 to 7 run along row f and pins 8 to 14 come back along row e
@@ -67,8 +88,8 @@ def strip_holes(s: Strip) -> list[Hole]:
 
 
 # Manhattan distance between two holes, crossing the centre gap counts 2
-def hole_distance(a: Hole, b: Hole) -> int:
-    return abs(ROW_Y[a[0]] - ROW_Y[b[0]]) + abs(a[1] - b[1])
+def hole_distance(a: Hole, b: Hole) -> float:
+    return abs(row_y(a[0]) - row_y(b[0])) + abs(a[1] - b[1])
 
 
 # Name of a hole as printed on the board, like c12 or top plus rail 12

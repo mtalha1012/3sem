@@ -42,8 +42,8 @@ def guide_text(b: Build) -> str:
         lines.append(ASSUMPTION_NOTE)
     lines.append("")
     steps = []
-    steps.append("Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the right edge of the board.")
-    steps.append("Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.")
+    steps.append("Join the top outer rail to the bottom outer rail, and the top inner rail to the bottom inner rail, at the right edge of the board. The outer rails are the plus rails and the inner rails next to the chips are the minus rails.")
+    steps.append("Connect the 5 V supply to an outer rail and 0 V to an inner rail. Do not switch it on yet. The red and blue lines printed on the board do not matter.")
     for ci, chip in sorted(enumerate(p.chips), key=lambda item: item[1].col):
         steps.append(f"Chip {ci + 1}: push a {chip.part} across the centre gap with the notch to the left, "
                      f"pin 1 in hole {hole_name(pin_hole(chip.col, 1))} and pin 14 in hole {hole_name(pin_hole(chip.col, 14))}.")

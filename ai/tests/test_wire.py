@@ -1,13 +1,13 @@
 from bbopt.board import pin_hole, strip_of
 from bbopt.catalog import load_catalog
 from bbopt.dsu import DSU
-from bbopt.minimize import sop_circuit
+from bbopt.minimize import formula_circuit, sop_circuit
 from bbopt.model import Circuit, Gate, Spec
 from bbopt.place import place
 from bbopt.spec_io import load_spec
-from bbopt.wire import nets, wire, wire_length
+from bbopt.wire import nets, wire, wire_length, wire_overlaps
 
-from .common import CHIPS, circuit_path
+from .common import CHIPS, TEN, circuit_path
 
 CAT = load_catalog(CHIPS)
 
@@ -93,3 +93,39 @@ def test_every_chip_is_powered():
     for ch in p.chips:
         assert any(strip_of(h) == strip_of(pin_hole(ch.col, 14)) for h in vcc)
         assert any(strip_of(h) == strip_of(pin_hole(ch.col, 7)) for h in gnd)
+
+
+# Place a circuit from its formula, every one of the ten circuits fits this way
+def formula_setup(name):
+    s = load_spec(circuit_path(name))
+    c = formula_circuit(s)
+    return s, c, place(c, s, CAT)
+
+
+def test_no_wire_touches_another_wire():
+    # The 5 chip formula circuit of the 2 bit comparator is too crowded for this, its optimised build is checked in the studio
+    for name in [n for n in TEN if n != "comparator_2bit"]:
+        s, c, p = formula_setup(name)
+        w = wire(c, s, p, CAT, route=True)
+        assert w.unrouted == 0, name
+        assert wire_overlaps(w.wires)[0] == 0, name
+
+
+def test_ground_wires_go_straight_to_the_inner_rail():
+    for name in TEN:
+        s, c, p = formula_setup(name)
+        w = wire(c, s, p, CAT, route=True)
+        for x in w.wires:
+            if x.net == "GND":
+                assert len(x.path) == 2 and x.b[0] in ("T-", "B-"), name
+
+
+def test_no_wire_runs_along_the_body_of_a_chip():
+    for name in TEN:
+        s, c, p = formula_setup(name)
+        w = wire(c, s, p, CAT, route=True)
+        for x in w.wires:
+            for h, k in zip(x.path, x.path[1:]):
+                if h[0] == k[0] and h[0] in ("e", "f"):
+                    lo, hi = sorted((h[1], k[1]))
+                    assert all(hi < ch.col or lo > ch.col + 6 for ch in p.chips), name

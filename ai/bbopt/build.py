@@ -7,7 +7,7 @@ from .model import Catalog, Circuit, Spec
 from .netlist import prune
 from .place import Placement, place
 from .verify import verify
-from .wire import Wiring, wire, wire_length
+from .wire import Wiring, wire, wire_length, wire_overlaps
 
 # Wire improvement methods, none skips the step
 IMPROVE_METHODS = ("none", "hc", "sa", "tabu")
@@ -52,6 +52,10 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
         better_wiring = wire(c, spec, better, cat, route=route)
         if cost(better, better_wiring, cat, mode).total < cost(p, w, cat, mode).total:
             p, w = better, better_wiring
+    if route and w.unrouted + w.overlaps > 0:
+        # Imported here because improve itself uses this pipeline
+        from .improve import polish_routing
+        p, w = polish_routing(c, spec, p, w, cat, seed=seed, mode=mode, morph=morph, strip_aware=strip_aware)
     ok, problems = verify(spec, p, w, cat)
     breakdown = cost(p, w, cat, mode)
     stats = {
@@ -59,6 +63,9 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
         "chips": len(p.chips),
         "wires": len(w.wires),
         "wire_length": sum(wire_length(x) for x in w.wires),
+        "wire_overlaps": w.overlaps,
+        "wire_crossings": w.crossings,
+        "unrouted": w.unrouted,
         "place_nodes": place_stats.get("nodes", 0),
         "place_backtracks": place_stats.get("backtracks", 0),
         "seconds": time.perf_counter() - start,

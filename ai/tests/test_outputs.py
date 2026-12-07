@@ -69,3 +69,4 @@ def test_every_small_circuit_builds_and_verifies():
             continue
         s = load_spec(circuit_path(name))
         assert build_circuit(sop_circuit(s), s, CAT).verified, name
+

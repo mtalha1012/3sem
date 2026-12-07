@@ -587,8 +587,8 @@
   const P = 16;
   const MX = 46;
   const MY = 40;
-  const ROW_Y = { "T+": 0, "T-": 1, a: 2, b: 3, c: 4, d: 5, e: 6, f: 8, g: 9, h: 10, i: 11, j: 12, "B+": 13, "B-": 14 };
-  const ROWS = ["T+", "T-", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "B+", "B-"];
+  const ROW_Y = { "T+": 0, "T-": 1, a: 2, b: 3, c: 4, d: 5, e: 6, f: 8, g: 9, h: 10, i: 11, j: 12, "B-": 13, "B+": 14 };
+  const ROWS = ["T+", "T-", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "B-", "B+"];
 
   // Pixel position of a hole
   function hx(col) {
@@ -597,6 +597,10 @@
 
   // Pixel height of a row, the rails sit a little away from the strips
   function hy(row) {
+    if (row.endsWith(".5")) {
+      const base = row.slice(0, -2);
+      return (hy(base) + hy(ROWS[ROWS.indexOf(base) + 1])) / 2;
+    }
     const shift = row[0] === "T" ? -0.7 : row[0] === "B" ? 0.7 : 0;
     return MY + (ROW_Y[row] + shift) * P;
   }
@@ -668,8 +672,8 @@
     out.push(`<svg class="board-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}" data-fit="${fitX} 0 ${fitW} ${H}">`);
     out.push(`<rect x="${MX - 30}" y="${MY - 30}" width="${W - 2 * MX + 60}" height="${H - 2 * MY + 60}" rx="10" fill="var(--board)" stroke="var(--board-edge)"/>`);
     out.push(`<rect x="${MX - 22}" y="${hy("e") + P * 0.45}" width="${W - 2 * MX + 44}" height="${P * 1.1}" rx="3" fill="var(--board-edge)" opacity="0.55"/>`);
-    for (const [row, colour] of [["T+", "var(--vcc)"], ["T-", "#2f63c8"], ["B+", "var(--vcc)"], ["B-", "#2f63c8"]]) {
-      const y = hy(row) + (row[0] === "T" ? (row[1] === "+" ? -7 : 7) : (row[1] === "+" ? -7 : 7));
+    for (const [row, colour] of [["T+", "var(--vcc)"], ["T-", "#2f63c8"], ["B-", "#2f63c8"], ["B+", "var(--vcc)"]]) {
+      const y = hy(row) + (row === "T+" || row === "B-" ? -7 : 7);
       out.push(`<line x1="${MX - 12}" y1="${y}" x2="${W - MX + 12}" y2="${y}" stroke="${colour}" stroke-width="1.2" opacity="0.55"/>`);
       out.push(`<text x="${MX - 22}" y="${hy(row) + 3.5}" font-size="10" fill="${colour}" text-anchor="middle" font-family="var(--mono)">${row[1]}</text>`);
     }
