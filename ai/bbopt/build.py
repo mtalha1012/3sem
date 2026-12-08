@@ -52,7 +52,7 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
         better_wiring = wire(c, spec, better, cat, route=route)
         if cost(better, better_wiring, cat, mode).total < cost(p, w, cat, mode).total:
             p, w = better, better_wiring
-    if route and w.unrouted + w.overlaps > 0:
+    if route and w.unrouted + w.overlaps + w.crossings > 0:
         # Imported here because improve itself uses this pipeline
         from .improve import polish_routing
         p, w = polish_routing(c, spec, p, w, cat, seed=seed, mode=mode, morph=morph, strip_aware=strip_aware)
