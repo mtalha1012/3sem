@@ -358,6 +358,12 @@ table.tt { border-collapse: collapse; width: 100%; font-family: var(--mono); fon
 .svg-host.dragging { cursor: grabbing; }
 .svg-host svg { display: block; width: 100%; height: 100%; }
 
+/* Board labels, buttons and bar captions are not text to copy */
+.svg-host, .probe, .stepper, .statusbar, button, label {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .empty {
   position: absolute;
   inset: 0;

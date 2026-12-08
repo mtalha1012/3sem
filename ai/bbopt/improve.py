@@ -194,28 +194,47 @@ def route_key(p: Placement, w, cat: Catalog, mode: CostMode) -> tuple:
     return (w.unrouted + w.overlaps, w.crossings, cost(p, w, cat, mode).total)
 
 
-# Move gates and chips at random and keep what makes the routed wires cleaner, so no wire has to share a hole
+# Move gates and chips at random and keep what makes the routed wires cleaner, so no wire has to share a hole or cross another
+# When the wires are clean, go on with moves that look cheaper with straight wires, and keep one only if the routed board stays clean and gets cheaper
 def polish_routing(c: Circuit, spec: Spec, p: Placement, w, cat: Catalog, *, seed: int = 0,
                    mode: CostMode = "price", morph: bool = True, strip_aware: bool = True,
-                   seconds: float = 20.0, tries: int = 200):
+                   seconds: float = 45.0, tries: int = 200, shorten_seconds: float = 20.0):
     began = time.perf_counter()
     rng = random.Random(seed)
     best, best_wiring = p, w
     best_key = route_key(p, w, cat, mode)
+    best_straight = objective(c, spec, p, cat, mode)
+    clean_at = None
+    improved = False
     for _ in range(tries):
-        if best_key[0] == 0:
-            break
-        if time.perf_counter() - began > seconds:
+        now = time.perf_counter() - began
+        if best_key[:2] == (0, 0):
+            # The clock for the cost pass starts when the board first becomes clean
+            if clean_at is None:
+                clean_at = now
+            if now - clean_at > shorten_seconds:
+                break
+        elif now > seconds:
             break
         move = random_move(c, spec, best, cat, rng, morph, strip_aware)
         if move is None:
             continue
         q = move[0]
+        # A clean board only changes when the move looks cheaper with straight wires, this saves most routing runs
+        straight = objective(c, spec, q, cat, mode)
+        if best_key[:2] == (0, 0) and straight >= best_straight:
+            continue
         try:
-            q_wiring = wire(c, spec, q, cat, route=True)
+            q_wiring = wire(c, spec, q, cat, route=True, fast=True)
         except RuntimeError:
             continue
         key = route_key(q, q_wiring, cat, mode)
         if key < best_key:
-            best, best_wiring, best_key = q, q_wiring, key
+            best, best_wiring, best_key, best_straight = q, q_wiring, key, straight
+            improved = True
+    # The moves were compared with fast wiring, so wire the best placement once more with full search
+    if improved:
+        full = wire(c, spec, best, cat, route=True)
+        if route_key(best, full, cat, mode) <= best_key:
+            best_wiring = full
     return best, best_wiring
