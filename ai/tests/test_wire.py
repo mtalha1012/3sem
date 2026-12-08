@@ -1,11 +1,13 @@
-from bbopt.board import pin_hole, strip_of
+from bbopt.board import LATTICE_INDEX, LATTICE_ROWS, ROW_Y, ROWS_IN_ORDER, pin_hole, strip_of
+from bbopt.build import build_circuit
 from bbopt.catalog import load_catalog
 from bbopt.dsu import DSU
 from bbopt.minimize import formula_circuit, sop_circuit
 from bbopt.model import Circuit, Gate, Spec
+from bbopt.optimize import solve
 from bbopt.place import place
 from bbopt.spec_io import load_spec
-from bbopt.wire import nets, wire, wire_length, wire_overlaps
+from bbopt.wire import nets, route_between, wire, wire_length, wire_overlaps
 
 from .common import CHIPS, TEN, circuit_path
 
@@ -129,3 +131,106 @@ def test_no_wire_runs_along_the_body_of_a_chip():
                 if h[0] == k[0] and h[0] in ("e", "f"):
                     lo, hi = sorted((h[1], k[1]))
                     assert all(hi < ch.col or lo > ch.col + 6 for ch in p.chips), name
+
+
+# Every point of the grid a wire runs over, the half steps between holes included
+def grid_points(path):
+    points = [path[0]]
+    for h, k in zip(path, path[1:]):
+        if h[0] != k[0] and h[1] != k[1]:
+            # A diagonal step only touches the point in the middle of four holes
+            points.append(("diagonal", h, k))
+            points.append(k)
+        elif h[0] == k[0]:
+            step = 0.5 if k[1] > h[1] else -0.5
+            col = h[1]
+            while col != k[1]:
+                col += step
+                points.append((h[0], col))
+        else:
+            i, j = LATTICE_INDEX[h[0]], LATTICE_INDEX[k[0]]
+            step = 1 if j > i else -1
+            for m in range(i + step, j + step, step):
+                points.append((LATTICE_ROWS[m], h[1]))
+    return points
+
+
+# The gap points between two plugged holes that sit side by side or corner to corner, with each pair of holes
+def side_by_side_gaps(plugged):
+    gaps = {}
+    for row, col in plugged:
+        if (row, col + 1) in plugged:
+            gaps.setdefault((row, col + 0.5), []).append({(row, col), (row, col + 1)})
+        k = ROWS_IN_ORDER.index(row)
+        if k + 1 < len(ROWS_IN_ORDER):
+            below = ROWS_IN_ORDER[k + 1]
+            # Rows on two sides of the centre gap are not side by side
+            if ROW_Y[below] - ROW_Y[row] != 1:
+                continue
+            if (below, col) in plugged:
+                gaps.setdefault((f"{row}.5", col), []).append({(row, col), (below, col)})
+            # Two holes corner to corner leave no room for a wire either
+            for side in (-1, 1):
+                if (below, col + side) in plugged:
+                    gaps.setdefault((f"{row}.5", col + side / 2), []).append({(row, col), (below, col + side)})
+    return gaps
+
+
+# Fail when a wire squeezes between two plugged holes, its own end holes count as plugged too
+def check_no_squeeze(name, w, chips):
+    plugged = {pin_hole(ch.col, k) for ch in chips for k in range(1, 15)}
+    plugged |= set(w.io_hole.values())
+    plugged |= {x.a for x in w.wires} | {x.b for x in w.wires}
+    gaps = side_by_side_gaps(plugged)
+    for x in w.wires:
+        for point in grid_points(x.path)[1:-1]:
+            for pair in gaps.get(point, []):
+                # A wire between its own two ends side by side has to cross the gap between them
+                if pair != {x.a, x.b}:
+                    raise AssertionError(f"{name} wire {x.net} passes between {sorted(pair)}")
+
+
+def test_no_wire_passes_between_two_plugged_holes_side_by_side():
+    for name in TEN:
+        s, c, p = formula_setup(name)
+        w = wire(c, s, p, CAT, route=True)
+        check_no_squeeze(name, w, p.chips)
+
+
+# A wire leaves its own hole by a free side, never through the gap beside a plugged neighbour
+def test_wire_does_not_squeeze_out_of_its_own_hole():
+    for name in ("decoder_2to4", "full_adder"):
+        s, c, p = formula_setup(name)
+        w = wire(c, s, p, CAT, route=True)
+        check_no_squeeze(name, w, p.chips)
+
+
+# The plain router wires every net of a crowded board and never shares a hole, the build step removes crossings
+def test_crowded_board_is_fully_routed():
+    s, c, p = formula_setup("full_adder")
+    w = wire(c, s, p, CAT, route=True)
+    assert w.unrouted == 0
+    assert wire_overlaps(w.wires)[0] == 0
+
+
+# The full solve of the crowded comparator leaves no crossings, no shared holes and short wires
+def test_solve_leaves_no_crossings_on_the_crowded_comparator():
+    b = solve(load_spec(circuit_path("comparator_2bit")), CAT, time_limit=40)
+    assert b.stats["wire_crossings"] == 0
+    assert wire_overlaps(b.wiring.wires) == (0, 0)
+    assert b.stats["wire_length"] <= 260
+    check_no_squeeze("comparator_2bit", b.wiring, b.placement.chips)
+
+
+# A diagonal step may squeeze between two plugged holes when that is the only short way
+def test_diagonal_step_squeezes_between_plugged_holes():
+    blocked = {("c", 11), ("d", 10), ("c.5", 10), ("c.5", 11), ("c", 10.5), ("d", 10.5)}
+    path = route_between([("c", 10)], [("d", 11)], blocked, {}, False, ())
+    assert path == [("c", 10), ("c.5", 10.5), ("d", 11)]
+
+
+# Two wires may not share the middle of the same four holes
+def test_diagonal_step_is_not_used_over_another_wire():
+    blocked = {("c", 11), ("d", 10), ("c.5", 10), ("c.5", 11), ("c", 10.5), ("d", 10.5)}
+    path = route_between([("c", 10)], [("d", 11)], blocked, {("c.5", 10.5): "B"}, False, ())
+    assert path is None or ("c.5", 10.5) not in path
