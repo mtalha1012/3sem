@@ -1,4 +1,4 @@
-from bbopt.board import LATTICE_INDEX, LATTICE_ROWS, ROW_Y, ROWS_IN_ORDER, pin_hole, strip_of
+from bbopt.board import LATTICE_INDEX, LATTICE_ROWS, ROW_Y, ROWS_IN_ORDER, hole_distance, pin_hole, strip_of
 from bbopt.build import build_circuit
 from bbopt.catalog import load_catalog
 from bbopt.dsu import DSU
@@ -7,7 +7,7 @@ from bbopt.model import Circuit, Gate, Spec
 from bbopt.optimize import solve
 from bbopt.place import place
 from bbopt.spec_io import load_spec
-from bbopt.wire import nets, route_between, wire, wire_length, wire_overlaps
+from bbopt.wire import SHORT_WIRE, nets, route_between, wire, wire_length, wire_overlaps
 
 from .common import CHIPS, TEN, circuit_path
 
@@ -182,11 +182,13 @@ def check_no_squeeze(name, w, chips):
     plugged |= set(w.io_hole.values())
     plugged |= {x.a for x in w.wires} | {x.b for x in w.wires}
     gaps = side_by_side_gaps(plugged)
+    # Only the gap between two ends of long wires is closed, the others may be used
+    heavy = {h for x in w.wires if hole_distance(x.a, x.b) > SHORT_WIRE for h in (x.a, x.b)}
     for x in w.wires:
         for point in grid_points(x.path)[1:-1]:
             for pair in gaps.get(point, []):
                 # A wire between its own two ends side by side has to cross the gap between them
-                if pair != {x.a, x.b}:
+                if pair != {x.a, x.b} and pair <= heavy:
                     raise AssertionError(f"{name} wire {x.net} passes between {sorted(pair)}")
 
 

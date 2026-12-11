@@ -24,6 +24,8 @@ class Placement:
     morphed: set[int] = field(default_factory=set)
     # Every input and output name to the strip its switch or LED plugs into
     io_strip: dict[str, Strip] = field(default_factory=dict)
+    # Gates whose two input pins are swapped, every two input gate gives the same answer either way
+    swapped: set[int] = field(default_factory=set)
 
 
 # Raised when the circuit needs more chips than fit on one board
@@ -80,16 +82,25 @@ def pin_nets(c: Circuit, p: Placement, cat: Catalog) -> dict[tuple[int, int], ob
             nets[(ci, slot.inputs[0])] = gate.a
         elif gate.kind == "NOT" and chip.kind == "XOR":
             # A XOR with one input on VCC works as a NOT
-            nets[(ci, slot.inputs[0])] = gate.a
-            nets[(ci, slot.inputs[1])] = "VCC"
+            first, second = swap_pins(slot.inputs, gi in p.swapped)
+            nets[(ci, first)] = gate.a
+            nets[(ci, second)] = "VCC"
         elif gate.kind == "NOT":
             # A NAND or NOR with both inputs joined works as a NOT
             nets[(ci, slot.inputs[0])] = gate.a
             nets[(ci, slot.inputs[1])] = gate.a
         else:
-            nets[(ci, slot.inputs[0])] = gate.a
-            nets[(ci, slot.inputs[1])] = gate.b
+            first, second = swap_pins(slot.inputs, gi in p.swapped)
+            nets[(ci, first)] = gate.a
+            nets[(ci, second)] = gate.b
     return nets
+
+
+# The two input pins of a slot, the other way round when the gate is swapped
+def swap_pins(inputs: tuple, swapped: bool) -> tuple:
+    if swapped:
+        return inputs[1], inputs[0]
+    return inputs[0], inputs[1]
 
 
 # The signals a gate touches, its inputs and its output

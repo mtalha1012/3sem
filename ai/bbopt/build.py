@@ -5,12 +5,23 @@ from pathlib import Path
 from .cost import CostBreakdown, CostMode, cost
 from .model import Catalog, Circuit, Spec
 from .netlist import prune
+from .parallel import run_jobs
 from .place import Placement, place
 from .verify import verify
 from .wire import Wiring, wire, wire_length, wire_overlaps
 
 # Wire improvement methods, none skips the step
 IMPROVE_METHODS = ("none", "hc", "sa", "tabu")
+# Share of the build time the placement search may use, the rest goes to routing
+SEARCH_SHARE = 0.3
+# Wire orders tried on every placement
+ROUTE_SEEDS = 2
+# Tidy rounds, each keeps this many boards and tries this many changes on each, the weaker boards are dropped after a round
+TIDY_ROUNDS = ((3, 8), (2, 10))
+# Seconds a build without a time limit may spend, mostly on routing
+UNTIMED_SECONDS = 15.0
+# Seconds a board with crossings may go past the time limit
+OVERRUN = 10.0
 
 
 # One finished build with everything we know about it
@@ -31,6 +42,33 @@ class Build:
     mode: str = "price"
 
 
+# Route one placement with one wire order, this is a job for a separate process
+def route_job(c: Circuit, spec: Spec, q: Placement, cat: Catalog, seed: int):
+    return q, wire(c, spec, q, cat, route=True, seed=seed)
+
+
+# Untangle one routed board by swapping pins and gates for a fixed number of tries, also a job for a separate process
+def tidy_job(c: Circuit, spec: Spec, q: Placement, w: Wiring, cat: Catalog, mode: CostMode, morph: bool, strip_aware: bool,
+             tries: int):
+    from .improve import swap_search
+    return swap_search(c, spec, q, w, cat, mode=mode, morph=morph, strip_aware=strip_aware, tries=tries)
+
+
+# Route every placement with every wire order at the same time, keep the best few and tidy only those
+# Every stage has a fixed amount of work, so the same circuit gives the same board every time
+def route_choices(c: Circuit, spec: Spec, choices: list[Placement], cat: Catalog, mode: CostMode,
+                  deadline: float | None, overrun: float, morph: bool, strip_aware: bool) -> tuple[Placement, Wiring]:
+    from .improve import route_key
+    starts = [(q, seed) for seed in range(ROUTE_SEEDS) for q in choices]
+    routed = run_jobs([(route_job, c, spec, q, cat, seed) for q, seed in starts])
+    boards = routed
+    for keep, tries in TIDY_ROUNDS:
+        boards.sort(key=lambda r: route_key(r[0], r[1], cat, mode))
+        boards = run_jobs([(tidy_job, c, spec, q, w, cat, mode, morph, strip_aware, tries) for q, w in boards[:keep]])
+    best = min(boards, key=lambda r: route_key(r[0], r[1], cat, mode))
+    return best[0], best[1]
+
+
 # Place, wire, improve, verify and cost one logic circuit
 def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, strip_aware: bool = True,
                   route: bool = True, improve: str = "none", mode: CostMode = "price", seed: int = 0,
@@ -38,24 +76,31 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
     if improve not in IMPROVE_METHODS:
         raise ValueError(f"unknown improvement method {improve}")
     start = time.perf_counter()
+    # A build without a time limit still gets a fixed time for routing, so it never runs on and on
+    deadline = start + (UNTIMED_SECONDS if time_limit is None else time_limit)
     c = prune(c)
     place_stats: dict = {}
     p = place(c, spec, cat, morph=morph, strip_aware=strip_aware, stats=place_stats)
     history: list[float] = []
-    w = wire(c, spec, p, cat, route=route)
+    # Placements to route, best first
+    choices = [p]
     if improve != "none":
         # Imported here because improve itself uses this pipeline
         from .improve import improve as improve_placement
+        # The search gets part of the time, the rest goes to routing
+        search_limit = None
         better, history = improve_placement(c, spec, p, cat, improve, iters=iters, seed=seed, mode=mode,
-                                            morph=morph, strip_aware=strip_aware, time_limit=time_limit)
-        # Improvement scores straight wires, so keep it only if it is also cheaper with routed wires
-        better_wiring = wire(c, spec, better, cat, route=route)
-        if cost(better, better_wiring, cat, mode).total < cost(p, w, cat, mode).total:
-            p, w = better, better_wiring
-    if route and w.unrouted + w.overlaps + w.crossings > 0:
-        # Imported here because improve itself uses this pipeline
-        from .improve import polish_routing
-        p, w = polish_routing(c, spec, p, w, cat, seed=seed, mode=mode, morph=morph, strip_aware=strip_aware)
+                                            morph=morph, strip_aware=strip_aware, time_limit=search_limit)
+        # Improvement scores straight wires, so the start placement stays as the second choice if the improved one routes badly
+        if route:
+            choices = [better, p] if min(history) < history[0] - 1e-9 else [p]
+        elif cost(better, wire(c, spec, better, cat, route=False), cat, mode).total < cost(p, wire(c, spec, p, cat, route=False), cat, mode).total:
+            choices = [better]
+    if route:
+        p, w = route_choices(c, spec, choices, cat, mode, deadline, OVERRUN, morph, strip_aware)
+    else:
+        p = choices[0]
+        w = wire(c, spec, p, cat, route=False)
     ok, problems = verify(spec, p, w, cat)
     breakdown = cost(p, w, cat, mode)
     stats = {

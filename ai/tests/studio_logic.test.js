@@ -15,12 +15,51 @@ test("textbook notation is accepted and written back in file form", () => {
   assert.equal(L.toFileExpr(tree), "!A&B | !(A | B)");
   assert.equal(L.toFileExpr(L.parseExpr("A B' + (A+B)C")), "A&!B | (A | B)&C");
   assert.equal(L.toFileExpr(L.parseExpr("AB")), "AB");
+  assert.equal(L.toFileExpr(L.parseExpr("AB", L.nameSplitter(null))), "A&B");
   assert.deepEqual(L.evaluate(L.parseExpr("~A ⊕ B"), ["A", "B"]), [1, 0, 0, 1]);
 });
 
 test("syntax errors know their column", () => {
   assert.throws(() => L.parseExpr("A & & B"), (err) => err.col === 4);
-  assert.throws(() => L.parseExpr("A & (B"), /ends too early/);
+  assert.throws(() => L.parseExpr("A & (B"), (err) => /never closed/.test(err.message) && err.col === 4);
+  assert.throws(() => L.parseExpr("A + B)"), /no opening bracket/);
+  assert.throws(() => L.parseExpr("A B +"), /missing after \+/);
+});
+
+test("capitals run together are one input each, declared names stay whole", () => {
+  let r = L.parseDefinitions("F = AB'C + A'B");
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.spec.inputs, ["A", "B", "C"]);
+  assert.deepEqual(r.spec.on.F, [2, 3, 5]);
+  r = L.parseDefinitions("inputs A B Cin\nF = ACin + EN");
+  assert.equal(r.errors.length, 1);
+  r = L.parseDefinitions("inputs EN D\nQ = EN D'");
+  assert.deepEqual(r.spec.on.Q, [2]);
+});
+
+test("operator words and symbols from other tools are read", () => {
+  const same = (text, rows) => assert.deepEqual(L.parseDefinitions(`F = ${text}`).spec.on.F, rows, text);
+  same("A and B or not C", [0, 2, 4, 6, 7]);
+  same("A && B || !C", [0, 2, 4, 6, 7]);
+  same("A NAND B", [0, 1, 2]);
+  same("A nor B", [0]);
+  same("A xnor B", [0, 3]);
+  same("A == B", [0, 3]);
+  same("A -> B", [0, 1, 3]);
+  same("A ↑ B", [0, 1, 2]);
+  same("Ā B + A B̄", [1, 2]);
+  same("[A + B].{C}", [3, 5, 7]);
+});
+
+test("minterm forms name their own inputs", () => {
+  let r = L.parseDefinitions("F(A,B,C) = Σm(1,2,4)");
+  assert.deepEqual(r.spec.inputs, ["A", "B", "C"]);
+  assert.deepEqual(r.spec.on.F, [1, 2, 4]);
+  r = L.parseDefinitions("F = m1 + m3 + m5");
+  assert.deepEqual(r.spec.inputs, ["A", "B", "C"]);
+  r = L.parseDefinitions("F = ΠM(0,3)·D(5)");
+  assert.deepEqual(r.spec.on.F, [1, 2, 4, 6, 7]);
+  assert.deepEqual(r.spec.dc.F, [5]);
 });
 
 test("definitions find inputs in natural order", () => {
