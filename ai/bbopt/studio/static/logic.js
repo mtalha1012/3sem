@@ -35,8 +35,23 @@
     return Math.floor(mask / Math.pow(2, row)) % 2;
   }
 
+  // Operator words, read in any letter case
+  const WORDS = { and: "and", or: "or", not: "not", xor: "xor", nand: "nand", nor: "nor", xnor: "xnor", true: "const1", false: "const0" };
+
+  // Operator symbols, longest first so that a double and sign wins over a single one
+  const SYMBOLS = [
+    ["<->", "eqv"], ["<=>", "eqv"], ["->", "imp"], ["=>", "imp"], ["==", "xnor"], ["!=", "xor"], ["&&", "and"], ["||", "or"],
+    ["!", "not"], ["~", "not"], ["¬", "not"], ["'", "post"], ["’", "post"], ["′", "post"], ["`", "post"], ["̄", "post"], ["̅", "post"],
+    ["&", "and"], ["*", "and"], ["·", "and"], ["∙", "and"], [".", "and"], ["×", "and"], ["∧", "and"],
+    ["^", "xor"], ["⊕", "xor"], ["⊻", "xor"], ["≠", "xor"], ["⊙", "xnor"], ["≡", "eqv"], ["↔", "eqv"], ["→", "imp"],
+    ["↑", "nand"], ["↓", "nor"], ["|", "or"], ["+", "or"], ["∨", "or"],
+    ["(", "("], ["[", "("], ["{", "("], [")", ")"], ["]", ")"], ["}", ")"], ["⊤", "const1"], ["⊥", "const0"],
+  ];
+
   // Split an expression into tokens, each with its column for error messages
-  function tokenize(text) {
+  function tokenize(text, split) {
+    // Letters with a bar on top become the letter and a bar mark, read as not
+    text = text.normalize("NFD");
     const tokens = [];
     let i = 0;
     while (i < text.length) {
@@ -47,7 +62,18 @@
       }
       const word = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i));
       if (word) {
-        tokens.push({ t: "id", v: word[0], col: i });
+        const kind = WORDS[word[0].toLowerCase()];
+        if (kind === "const1" || kind === "const0") {
+          tokens.push({ t: "const", v: kind === "const1" ? 1 : 0, col: i });
+        } else if (kind) {
+          tokens.push({ t: kind, v: word[0], col: i });
+        } else {
+          let col = i;
+          for (const part of split ? split(word[0]) : [word[0]]) {
+            tokens.push({ t: "id", v: part, col });
+            col += part.length;
+          }
+        }
         i += word[0].length;
         continue;
       }
@@ -56,14 +82,23 @@
         i++;
         continue;
       }
-      const ops = { "!": "not", "~": "not", "¬": "not", "'": "post", "’": "post", "&": "and", "*": "and",
-        "·": "and", "∧": "and", "^": "xor", "⊕": "xor", "|": "or", "+": "or", "∨": "or", "(": "(", ")": ")" };
-      if (ops[ch]) {
-        tokens.push({ t: ops[ch], v: ch, col: i });
-        i++;
+      const sym = SYMBOLS.find(([k]) => text.startsWith(k, i));
+      if (sym) {
+        if (sym[1] === "const1" || sym[1] === "const0") {
+          tokens.push({ t: "const", v: sym[1] === "const1" ? 1 : 0, col: i });
+        } else {
+          tokens.push({ t: sym[1], v: sym[0], col: i });
+        }
+        i += sym[0].length;
         continue;
       }
-      throw syntaxError(`unexpected character ${ch}`, i);
+      if (/[2-9]/.test(ch)) {
+        throw syntaxError(`${ch} is not a value, only 0 and 1 are, row numbers go inside m( )`, i);
+      }
+      if (ch === "=") {
+        throw syntaxError("use == to test two signals are equal, a single = names an output", i);
+      }
+      throw syntaxError(`${ch} is not an operator, use ! & | ^ or a ' after a name`, i);
     }
     return tokens;
   }
@@ -75,80 +110,143 @@
     return err;
   }
 
-  // Recursive descent parser, not binds tightest, then and, then xor, then or
-  function parseExpr(text) {
-    const tokens = tokenize(text);
+  // How each operator reads in an error message
+  const OP_NAMES = { and: "and", or: "or", xor: "xor", nand: "nand", nor: "nor", xnor: "xnor", imp: "implies", eqv: "equals" };
+
+  // Precedence climbing parser, from loosest to tightest equals, implies, or, xor, and, not
+  function parseExpr(text, split) {
+    const tokens = tokenize(text, split);
     let k = 0;
+    let depth = 0;
     const peek = () => tokens[k];
-    const take = (type) => {
-      const tok = tokens[k];
-      if (!tok || (type && tok.t !== type)) {
-        const col = tok ? tok.col : text.length;
-        throw syntaxError(tok ? `unexpected ${tok.v}` : "the expression ends too early", col);
-      }
-      k++;
-      return tok;
-    };
-    const binary = (type, next) => () => {
-      let left = next();
-      while (peek() && peek().t === type) {
-        take(type);
-        left = { op: type, a: left, b: next() };
-      }
-      return left;
-    };
+    const isBinary = (tok) => tok && OP_NAMES[tok.t] !== undefined;
+    const startsTerm = (tok) => tok && ["id", "const", "not", "("].includes(tok.t);
     const atom = () => {
       const tok = peek();
       if (!tok) {
-        throw syntaxError("the expression ends too early", text.length);
+        const last = tokens[k - 1];
+        throw syntaxError(last ? `something is missing after ${last.v}` : "the expression is empty", text.length);
       }
       if (tok.t === "not") {
-        take();
-        return { op: "not", a: postfix(atom()) };
+        k++;
+        return { op: "not", a: unary() };
       }
       if (tok.t === "id") {
-        take();
+        k++;
         return { op: "var", name: tok.v, col: tok.col };
       }
       if (tok.t === "const") {
-        take();
+        k++;
         return { op: "const", value: tok.v };
       }
       if (tok.t === "(") {
-        take();
-        const inner = orExpr();
-        take(")");
+        k++;
+        if (++depth > 60) {
+          throw syntaxError("brackets are nested too deeply", tok.col);
+        }
+        if (peek() && peek().t === ")") {
+          throw syntaxError("these brackets are empty", tok.col);
+        }
+        const inner = level(0);
+        if (!peek()) {
+          throw syntaxError(`this ${tok.v} is never closed, add a )`, tok.col);
+        }
+        if (peek().t !== ")") {
+          throw syntaxError(`unexpected ${peek().v}`, peek().col);
+        }
+        k++;
+        depth--;
         return inner;
+      }
+      if (tok.t === ")") {
+        throw syntaxError(k ? `this ) comes before anything to close, something is missing before it` : "this ) has no opening bracket", tok.col);
+      }
+      if (tok.t === "post") {
+        throw syntaxError(`${tok.v} goes after a name, like A${tok.v}`, tok.col);
+      }
+      if (isBinary(tok)) {
+        const prev = tokens[k - 1];
+        throw syntaxError(prev && isBinary(prev) ? `two operators in a row, ${prev.v} then ${tok.v}` : `${tok.v} needs a signal on its left`, tok.col);
       }
       throw syntaxError(`unexpected ${tok.v}`, tok.col);
     };
-    const postfix = (node) => {
+    const unary = () => {
+      let node = atom();
       while (peek() && peek().t === "post") {
-        take();
+        k++;
         node = { op: "not", a: node };
       }
       return node;
     };
-    const unary = () => postfix(atom());
-    // A term that starts right after another one, like B after A prime, is joined to it with and
-    const startsTerm = (tok) => tok && ["id", "const", "not", "("].includes(tok.t);
-    const andExpr = () => {
-      let left = unary();
-      while (peek() && (peek().t === "and" || startsTerm(peek()))) {
-        if (peek().t === "and") {
-          take("and");
-        }
-        left = { op: "and", a: left, b: unary() };
+    // Each level lists the operators it joins and the tree they make
+    const LEVELS = [
+      { eqv: (a, b) => ({ op: "not", a: { op: "xor", a, b } }) },
+      { imp: (a, b) => ({ op: "or", a: { op: "not", a }, b }) },
+      { or: (a, b) => ({ op: "or", a, b }), nor: (a, b) => ({ op: "not", a: { op: "or", a, b } }) },
+      { xor: (a, b) => ({ op: "xor", a, b }), xnor: (a, b) => ({ op: "not", a: { op: "xor", a, b } }) },
+      { and: (a, b) => ({ op: "and", a, b }), nand: (a, b) => ({ op: "not", a: { op: "and", a, b } }) },
+    ];
+    const level = (d) => {
+      if (d === LEVELS.length) {
+        return unary();
       }
-      return left;
+      let left = level(d + 1);
+      for (;;) {
+        const tok = peek();
+        if (tok && LEVELS[d][tok.t]) {
+          k++;
+          // Implies groups to the right, so a chain of them is read from the right end
+          const right = tok.t === "imp" ? level(d) : level(d + 1);
+          left = LEVELS[d][tok.t](left, right);
+          if (tok.t === "imp") {
+            return left;
+          }
+        } else if (d === LEVELS.length - 1 && startsTerm(tok)) {
+          // A term right after another, like B after A prime, is joined to it with and
+          left = { op: "and", a: left, b: unary() };
+        } else {
+          return left;
+        }
+      }
     };
-    const xorExpr = binary("xor", andExpr);
-    const orExpr = binary("or", xorExpr);
-    const tree = orExpr();
+    const tree = level(0);
     if (k < tokens.length) {
-      throw syntaxError(`unexpected ${tokens[k].v}`, tokens[k].col);
+      const tok = tokens[k];
+      throw syntaxError(tok.t === ")" ? "this ) has no opening bracket" : `unexpected ${tok.v}`, tok.col);
     }
     return tree;
+  }
+
+  // A way to cut a run of letters into input names, using the declared inputs when there are any
+  function nameSplitter(declared) {
+    if (declared && declared.length) {
+      const known = new Set(declared);
+      return (word) => {
+        if (known.has(word)) {
+          return [word];
+        }
+        // Cut the word into declared names, trying longer names first, like ACin into A and Cin
+        const best = [];
+        const go = (pos) => {
+          if (pos === word.length) {
+            return true;
+          }
+          for (let end = word.length; end > pos; end--) {
+            if (known.has(word.slice(pos, end))) {
+              best.push(word.slice(pos, end));
+              if (go(end)) {
+                return true;
+              }
+              best.pop();
+            }
+          }
+          return false;
+        };
+        return go(0) ? best : [word];
+      };
+    }
+    // Without declared inputs a run of capitals like ABC is one input per letter, the textbook way
+    return (word) => (/^[A-Z]{2,6}$/.test(word) ? word.split("") : [word]);
   }
 
   // Every variable name in a tree, in the order they first appear
@@ -253,30 +351,67 @@
 
   // Read sum of minterms or product of maxterms notation, or null if it is not that notation
   function parseTermNotation(rhs, n) {
-    const text = rhs.trim();
-    const sum = /^(?:Σ|∑|sum)?\s*m\s*\(([^)]*)\)\s*(?:\+\s*d\s*\(([^)]*)\))?$/.exec(text);
-    const prod = /^(?:Π|∏|prod)?\s*M\s*\(([^)]*)\)\s*(?:[*·+]?\s*d\s*\(([^)]*)\))?$/.exec(text);
-    const m = sum || prod;
-    if (!m) {
+    const text = rhs.trim().normalize("NFC");
+    const DC = String.raw`(?:Σ|∑)?\s*(?:dc|d|D|x|X)\s*\(([^)]*)\)`;
+    const sum = new RegExp(String.raw`^(?:(?:Σ|∑|sum)\s*m?|m)\s*\(([^)]*)\)\s*(?:\+?\s*${DC})?$`).exec(text);
+    const prod = new RegExp(String.raw`^(?:(?:Π|∏|prod)\s*M?|M)\s*\(([^)]*)\)\s*(?:[*·.+]?\s*(?:Π|∏)?\s*(?:dc|d|D|x|X)\s*\(([^)]*)\))?$`).exec(text);
+    const onlyDc = new RegExp(String.raw`^${DC}$`).exec(text);
+    const single = /^m\d+(?:\s*\+\s*m\d+)*$/.test(text);
+    const singleMax = /^M\d+(?:\s*[*·.]?\s*M\d+)*$/.test(text);
+    if (!sum && !prod && !onlyDc && !single && !singleMax) {
       return null;
     }
-    const listed = parseRowList(m[1], n, 0);
-    const dc = m[2] ? parseRowList(m[2], n, 0) : [];
-    let on = listed;
-    if (prod) {
+    let listed;
+    let dc = [];
+    if (single || singleMax) {
+      listed = (text.match(/\d+/g) || []).map(Number);
+      parseRowList(listed.join(","), n, 0);
+    } else if (onlyDc) {
+      listed = [];
+      dc = parseRowList(onlyDc[1], n, 0);
+    } else {
+      const m = sum || prod;
+      listed = parseRowList(m[1], n, 0);
+      dc = m[2] ? parseRowList(m[2], n, 0) : [];
+    }
+    const both = listed.filter((r) => dc.includes(r));
+    if (both.length) {
+      throw syntaxError(`row ${both[0]} is listed and also marked as don't care`, 0);
+    }
+    let on = [...new Set(listed)].sort((x, y) => x - y);
+    if (prod || singleMax) {
       on = [];
       for (let r = 0; r < 1 << n; r++) {
-        if (!listed.includes(r)) {
+        if (!listed.includes(r) && !dc.includes(r)) {
           on.push(r);
         }
       }
     }
-    return { on: on.filter((r) => !dc.includes(r)), dc };
+    return { on, dc: [...new Set(dc)].sort((x, y) => x - y) };
   }
 
   // True when the right side looks like minterm or maxterm notation
   function looksLikeTerms(rhs) {
-    return /^\s*(?:Σ|∑|Π|∏|sum|prod)?\s*[mM]\s*\(/i.test(rhs);
+    const text = rhs.trim();
+    return /^(?:Σ|∑|Π|∏|sum|prod)/.test(text) || /^[mM]\s*\(/.test(text) || /^m\d+(?:\s*\+\s*m\d+)*$/.test(text) || /^M\d+(?:\s*[*·.]?\s*M\d+)*$/.test(text);
+  }
+
+  // The highest row number in minterm notation, to guess how many inputs it needs
+  function highestRow(rhs) {
+    const text = rhs.replace(/^[^(\d]*/, "");
+    let top = -1;
+    for (const m of text.matchAll(/\d+(?:-(\d+))?/g)) {
+      top = Math.max(top, Number(m[1] !== undefined ? m[1] : m[0]));
+    }
+    return top;
+  }
+
+  // Where an output is named, an equals sign that is not part of a longer operator
+  const ASSIGN = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^()]*)\))?\s*=(?![=>])/;
+
+  // True when a line names an output, with or without its inputs in brackets
+  function isDefinition(line) {
+    return ASSIGN.test(line);
   }
 
   // Read the expression editor text into a spec, collecting every error with its line
@@ -285,41 +420,48 @@
     const defs = [];
     let inputs = null;
     let name = null;
-    const lines = text.split(/\r?\n/);
-    lines.forEach((raw, idx) => {
-      const line = raw.replace(/#.*$/, "").replace(/\/\/.*$/, "");
-      if (!line.trim()) {
-        return;
-      }
+    const lines = text.split(/\r?\n/).map((raw) => raw.replace(/#.*$/, "").replace(/\/\/.*$/, ""));
+    // Inputs can be given on their own line or in brackets after the output name, read before any expression
+    for (const line of lines) {
       const head = /^\s*(inputs|name)\s*:?\s+(.*)$/i.exec(line);
-      if (head && !line.includes("=")) {
+      const call = ASSIGN.exec(line);
+      if (head && !isDefinition(line)) {
         const words = head[2].split(/[\s,]+/).filter(Boolean);
         if (head[1].toLowerCase() === "name") {
           name = words[0] || null;
         } else {
           inputs = words;
         }
+      } else if (call && call[2] !== undefined && !inputs) {
+        inputs = call[2].split(/[\s,]+/).filter(Boolean);
+      }
+    }
+    const declared = Boolean(inputs);
+    const split = nameSplitter(inputs);
+    lines.forEach((line, idx) => {
+      if (!line.trim() || (/^\s*(inputs|name)\s*:?\s+/i.test(line) && !isDefinition(line))) {
         return;
       }
-      const eq = line.indexOf("=");
-      if (eq < 0) {
+      const m = ASSIGN.exec(line);
+      if (!m) {
         errors.push({ line: idx + 1, col: 0, message: "write each output as Name = expression" });
         return;
       }
-      const out = line.slice(0, eq).trim();
-      if (!NAME.test(out)) {
-        errors.push({ line: idx + 1, col: 0, message: `${out || "the output name"} is not a valid name` });
+      const out = m[1];
+      const eq = m[0].length;
+      const rhs = line.slice(eq);
+      if (!rhs.trim()) {
+        errors.push({ line: idx + 1, col: eq, message: `${out} = needs an expression after it` });
         return;
       }
-      const rhs = line.slice(eq + 1);
       if (looksLikeTerms(rhs)) {
-        defs.push({ out, kind: "terms", rhs, line: idx + 1, col: eq + 1 });
+        defs.push({ out, kind: "terms", rhs, line: idx + 1, col: eq });
         return;
       }
       try {
-        defs.push({ out, kind: "expr", tree: parseExpr(rhs), line: idx + 1, col: eq + 1 });
+        defs.push({ out, kind: "expr", tree: parseExpr(rhs, split), line: idx + 1, col: eq });
       } catch (err) {
-        errors.push({ line: idx + 1, col: eq + 1 + (err.col || 0), message: err.message });
+        errors.push({ line: idx + 1, col: eq + (err.col || 0), message: err.message });
       }
     });
     if (!inputs) {
@@ -330,8 +472,16 @@
         }
       }
       inputs.sort(naturalOrder);
+      // Only row numbers were given, so name enough inputs A, B, C for the highest row
+      if (!inputs.length && defs.length) {
+        const top = Math.max(...defs.map((d) => highestRow(d.rhs || "")));
+        const n = Math.max(2, Math.ceil(Math.log2(top + 1)));
+        inputs = "ABCDEFGH".slice(0, n).split("");
+      }
     }
-    return finishSpec(name, inputs, defs, errors);
+    const result = finishSpec(name, inputs, defs, errors);
+    result.declared = declared;
+    return result;
   }
 
   // Sort names like A B Cin or A1 A0 in a natural way, letters first then numbers from high to low
@@ -390,7 +540,7 @@
         errors.push({ line: d.line, col: d.col + (err.col || 0), message: err.message });
       }
     }
-    if (!defs.length) {
+    if (!defs.length && !errors.length) {
       errors.push({ line: 0, col: 0, message: "add at least one output, for example F = A & B" });
     }
     if (defs.length && n === 0) {
@@ -646,11 +796,19 @@
         steps.push({ kind: "wire", wire: wi, text: `Power wire ${w.net}: from ${holeName(w.a)} to ${holeName(w.b)}.`, holes: [w.a, w.b] });
       }
     });
-    r.wires.forEach((w, wi) => {
-      if (w.net !== "VCC" && w.net !== "GND") {
+    // Short straight wires go in first, then other short ones, then long straight ones, and the long bent wires last
+    const rank = (w) => {
+      const straight = w.path.length <= 2;
+      const short = w.length <= 6;
+      return short && straight ? 0 : short ? 1 : straight ? 2 : 3;
+    };
+    r.wires
+      .map((w, wi) => ({ w, wi }))
+      .filter((x) => x.w.net !== "VCC" && x.w.net !== "GND")
+      .sort((p, q) => rank(p.w) - rank(q.w) || p.w.length - q.w.length || p.wi - q.wi)
+      .forEach(({ w, wi }) => {
         steps.push({ kind: "wire", wire: wi, text: `Signal wire ${w.net}: from ${holeName(w.a)} to ${holeName(w.b)}, length ${w.length}.`, holes: [w.a, w.b] });
-      }
-    });
+      });
     for (const x of r.io) {
       if (x.kind === "switch") {
         steps.push({ kind: "io", io: x.name, text: `Switch ${x.name}: plug its output lead into hole ${holeName(x.hole)}. Up gives 1, 5 V, down gives 0, 0 V.`, holes: [x.hole] });
@@ -715,7 +873,7 @@
 
   const api = {
     MAX_INPUTS, MAX_OUTPUTS, CONST0, CONST1, bit, rowsOf, maskBit, tokenize, parseExpr, variables, evaluate,
-    toFileExpr, parseRowList, parseTermNotation, parseDefinitions, finishSpec, specProblems, circuitText,
+    toFileExpr, parseRowList, parseTermNotation, looksLikeTerms, isDefinition, nameSplitter, parseDefinitions, finishSpec, specProblems, circuitText,
     definitionsText, cellValue, termNotation, compose, gray, kmapLayout, covers, termText, cyclicRuns,
     holeName, pinHole, guideSteps, netValue, outputValue, billCsv, catalogWithPrices, naturalOrder,
   };

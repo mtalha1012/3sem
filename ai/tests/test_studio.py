@@ -95,7 +95,7 @@ def test_best_records_every_candidate():
 
 
 def test_catalog_override_changes_the_price():
-    catalog = api.DEFAULT_CATALOG_TEXT.replace("chip 7486 XOR 100", "chip 7486 XOR 37")
+    catalog = api.DEFAULT_CATALOG_TEXT.replace("chip 7486 XOR 60", "chip 7486 XOR 37")
     _, r = api.handle("POST", "/api/solve?gates=formula", "name x\ninputs A B\noutputs F\nexpr F = A^B\n"
                       + "@catalog\n" + catalog)
     assert r["cost"]["chips"] == pytest.approx(37)

@@ -9,7 +9,7 @@ from ..guide import guide_text
 from ..minimize import canonical_circuit, formula_circuit, prime_implicants, sop_circuit, sop_terms
 from ..model import Catalog, Circuit, Spec
 from ..netlist import chip_bill, chip_cost, prune, signal_mask, signal_values
-from ..place import BoardFullError
+from ..place import BoardFullError, swap_pins
 from ..spec_io import parse_spec
 from ..svg import svg_text
 from ..truth import rows_of
@@ -164,7 +164,8 @@ def result_json(b: Build, cat: Catalog, opts: dict, trace: dict, seconds: float)
         ci, si = p.slot_of[gi]
         slot = cat.chips[p.chips[ci].part].slots[si]
         slots.append({"gate": gi, "chip": ci, "slot": si, "morphed": gi in p.morphed,
-                      "inputs": list(slot.inputs), "output": slot.output})
+                      "inputs": list(swap_pins(slot.inputs, gi in p.swapped)) if len(slot.inputs) == 2
+                      else list(slot.inputs), "output": slot.output})
     io = [{"name": n, "kind": "switch", "hole": list(w.io_hole[n])} for n in spec.inputs]
     io += [{"name": n, "kind": "led", "hole": list(w.io_hole[n])} for n in spec.outputs]
     wires = [{"net": x.net, "a": list(x.a), "b": list(x.b), "path": [list(h) for h in x.path],
