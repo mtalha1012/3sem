@@ -1334,9 +1334,6 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .stage-tools .switch .sw-text { display: inline; }
 .stage-tools .switch:has(input:checked) { color: var(--accent); }
 .stage-tools .tool-cap { font-size: 12px; color: var(--ink-3); white-space: nowrap; flex: none; }
-@container (max-width: 840px) {
-  .stage-tools .tool-cap { display: none; }
-}
 .canvas > .card-head .stage-tools { flex: 1 1 100%; margin-top: 12px; }
 #viewTitle { min-width: 0; }
 @media (max-width: 1180px) {

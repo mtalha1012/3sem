@@ -85,13 +85,13 @@
         <span class="spacer"></span>
         <div class="stage-tools" id="zoomTools">
           <div class="seg tool-schem" id="levelSwitch" role="group" aria-label="Diagram level">
-            <button type="button" class="on" data-level="gate" aria-pressed="true" title="Logic gates and the wires between them">Gate Level View</button>
-            <button type="button" data-level="chip" aria-pressed="false" title="The inside of every chip, pin by pin">Chip Level View</button>
+            <button type="button" class="on" data-level="gate" aria-pressed="true" title="Logic gates and the wires between them">Gate Level</button>
+            <button type="button" data-level="chip" aria-pressed="false" title="The inside of every chip, pin by pin">Chip Level</button>
           </div>
           <label class="switch tool-board" style="display: none" title="Show pin numbers on the breadboard"><input type="checkbox" id="labelsToggle" checked><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></svg></span><span class="sw-text">Pin labels</span></label>
           <span class="tools-gap"></span>
           <label class="switch tool-gate tool-schem" title="Show the chip name under each gate"><input type="checkbox" id="icToggle" checked><span class="ico"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></span><span class="sw-text">IC names</span></label>
-          <label class="switch" title="Make wires that carry a 1 glow"><input type="checkbox" id="glowToggle"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z"/><path d="M9.5 21h5"/></svg></span><span class="sw-text">Glow live wires</span></label>
+          <label class="switch" title="Make wires that carry a 1 glow"><input type="checkbox" id="glowToggle"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z"/><path d="M9.5 21h5"/></svg></span><span class="sw-text">Live wires</span></label>
           <button class="fs-btn" id="fitBtn" title="Fit to view, F" aria-label="Fit to view"><svg viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></button>
           <button class="fs-btn" id="saveImg" title="Save as picture" aria-label="Save as picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
           <button class="fs-btn" data-fs title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
