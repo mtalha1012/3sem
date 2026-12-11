@@ -7,7 +7,8 @@ from concurrent.futures import ProcessPoolExecutor
 # A job is a function followed by its arguments, the function must sit at the top of a module
 # When processes cannot start, the jobs run one after another instead
 def run_jobs(jobs: list[tuple]) -> list:
-    if len(jobs) < 2 or (os.cpu_count() or 1) < 2:
+    # Separate processes only start when asked for, a small server may not allow them
+    if os.environ.get("BBOPT_PARALLEL") != "1" or len(jobs) < 2 or (os.cpu_count() or 1) < 2:
         return [job[0](*job[1:]) for job in jobs]
     # Fixed hash seed so every process orders its sets the same way
     old = os.environ.get("PYTHONHASHSEED")

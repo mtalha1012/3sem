@@ -1,4 +1,5 @@
 import heapq
+import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -43,6 +44,12 @@ BEND_COST = 35
 GIVE_UP_AT = [0.0]
 # Extra cost of each hole of a diagonal run, so a diagonal only wins where straight turns would pile up
 DIAG_EXTRA = 25
+# The search trusts its guess of the way still to go this many times over, above 1 it is quicker and may leave a wire a little longer
+GUESS_WEIGHT = 1.0
+# The search first stays this many columns and rows around the box of the two ends, zero turns the window off
+# It is off unless the fast mode is switched on from outside, because it can pick a slightly different path
+WINDOW_COLUMNS = 8 if os.environ.get("BBOPT_FAST") == "1" else 0
+WINDOW_ROWS = 4
 CROSS_COST = 2000
 OVERLAP_COST = 20000
 # Leaving its own hole through the gap beside a plugged hole costs more than any detour but half a crossing
@@ -460,6 +467,21 @@ def rebuild_path(came_from: dict, state: tuple) -> list[Hole]:
 
 # A star search between two wire ends, it never bends on another wire and only runs along one when allowed
 # It may cross a wire that runs the other way, but a crossing costs more than any detour
+# Search inside a window around the two ends first, and over the whole board only when that finds nothing
+def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+                  allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
+                  cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
+                  thin: set[Hole] = frozenset()) -> list[Hole] | None:
+    if WINDOW_COLUMNS:
+        cols = [h[1] for h in starts + goals]
+        ys = [row_y(h[0]) for h in starts + goals]
+        window = (min(cols) - WINDOW_COLUMNS, max(cols) + WINDOW_COLUMNS, min(ys) - WINDOW_ROWS, max(ys) + WINDOW_ROWS)
+        found = search_points(starts, goals, blocked, used, allow_overlap, spans, history, cross_cost, avoid, thin, window)
+        if found is not None:
+            return found
+    return search_points(starts, goals, blocked, used, allow_overlap, spans, history, cross_cost, avoid, thin)
+
+
 def route_path(a: Hole, b: Hole, blocked: set[Hole], used: dict[Hole, str], allow_overlap: bool = False,
                spans: tuple = (), history: dict[Hole, float] | None = None, avoid: set[Hole] = frozenset(),
                thin: set[Hole] = frozenset()) -> list[Hole] | None:
@@ -473,6 +495,9 @@ POINT_INDEX = {h: k for k, h in enumerate(POINTS)}
 POINT_COL = [h[1] for h in POINTS]
 POINT_Y = [row_y(h[0]) for h in POINTS]
 DIRECTIONS = 4
+# Each way a step can run gets a small number in the order of the names, so the search keeps the same order of ties
+AXES = ("", "D1", "D2", "H", "V")
+WAY_ID = {name: k for k, name in enumerate(AXES)}
 
 
 # The grid as plain lists, built once, for each point its straight steps, its next point in each direction and its diagonals
@@ -485,15 +510,15 @@ def build_grid() -> tuple:
         out = []
         for nxt in neighbours(h):
             plain = STEP_COST * hole_distance(h, nxt)
-            out.append((POINT_INDEX[nxt], step_axis(h, nxt), plain, plain, direction(h, nxt)))
+            out.append((POINT_INDEX[nxt], step_axis(h, nxt), plain, plain, direction(h, nxt), WAY_ID[step_axis(h, nxt)]))
         steps.append(tuple(out))
         row = [-1] * DIRECTIONS
         for nxt in neighbours(h):
             row[direction(h, nxt)] = POINT_INDEX[nxt]
         ahead.append(tuple(row))
-        diag.append(tuple((POINT_INDEX[land], POINT_INDEX[middle], step_axis(h, land), diagonal_corners(h, middle, land))
+        diag.append(tuple((POINT_INDEX[land], POINT_INDEX[middle], step_axis(h, land), diagonal_corners(h, middle, land), WAY_ID[step_axis(h, land)])
                           for land, middle in diagonals(h)))
-        half.append(tuple(half_diagonals(h)))
+        half.append(tuple((x[0], x[1], x[2], x[3], WAY_ID[x[1]]) for x in half_diagonals(h)))
     return tuple(steps), tuple(ahead), tuple(diag), tuple(half)
 
 
@@ -505,6 +530,8 @@ def direction(h: Hole, k: Hole) -> int:
 
 
 GRID_STEPS, GRID_AHEAD, GRID_DIAG, GRID_HALF = build_grid()
+# The cost of turning from one way to another, worked out once for every pair of numbered ways
+TURNS = tuple(tuple(turn_cost(before, after) if after else 0 for after in AXES) for before in AXES)
 
 
 # For each gap point the pairs of holes it lies between, as point numbers
@@ -540,17 +567,23 @@ HOLE_GAPS = build_hole_gaps()
 # Avoid holds the gaps beside the end holes, a wire only squeezes out of its own hole there when it has no other way
 # Light holds the gaps between plugged holes that are not both ends of long wires, a wire may pass there for a small cost
 # The search runs on point numbers, which is several times faster than on row names, and gives the same paths
-def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
                   allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
                   cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
-                  thin: set[Hole] = frozenset()) -> list[Hole] | None:
+                  thin: set[Hole] = frozenset(), window: tuple | None = None) -> list[Hole] | None:
     index = POINT_INDEX
     goal_set = {index[b] for b in goals}
     blocked_n = {index[h] for h in blocked if h in index}
     used_n = {index[h]: v for h, v in used.items() if h in index}
     hist_n = {index[h]: v for h, v in history.items() if h in index} if history else {}
     avoid_n = {index[h] for h in avoid if h in index}
+    # Points outside the window are closed, so the search never wanders far from the two ends
+    if window is not None:
+        left, right, low, high = window
+        blocked_n |= {k for k in range(len(POINTS)) if not (left <= POINT_COL[k] <= right and low <= POINT_Y[k] <= high)} - goal_set
     hist = hist_n.get
+    # Points where a diagonal may not go, because a wire or a blocked hole is there
+    closed = set(used_n) | blocked_n
     # A hole counts as filled when another long wire is plugged in it or runs over it
     filled = (set(used_n) | blocked_n) - goal_set - {index[a] for a in starts} - {index[h] for h in thin if h in index}
     gap_costs: dict = {}
@@ -591,17 +624,17 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
     guessed: dict = {}
 
     # With one goal the guess also counts the bend still needed, so it depends on the way we are heading
-    def guess_one(k: int, axis: str) -> float:
-        key = (k, axis)
+    def guess_one(k: int, way_id: int) -> float:
+        key = k * 8 + way_id
         value = guessed.get(key)
         if value is None:
             h = POINTS[k]
-            value = STEP_COST * dist(h, single) + BEND_COST * bends_left(h, axis, single)
+            value = GUESS_WEIGHT * (STEP_COST * dist(h, single) + BEND_COST * bends_left(h, AXES[way_id], single))
             guessed[key] = value
         return value
 
     # With many goals the guess is the distance to their box, the same whichever way we are heading
-    def guess_box(k: int, axis: str) -> float:
+    def guess_box(k: int, way_id: int) -> float:
         value = guessed.get(k)
         if value is None:
             col = POINT_COL[k]
@@ -609,7 +642,7 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
             dx = max(lo - col, 0, col - hi)
             dy = max(top - y, 0, y - bottom)
             bend = BEND_COST if dx > 0 and dy > 0 else 0
-            value = STEP_COST * (dx + dy) + bend
+            value = GUESS_WEIGHT * (STEP_COST * (dx + dy) + bend)
             guessed[k] = value
         return value
 
@@ -623,24 +656,34 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
     pop = heapq.heappop
     for a in starts:
         k = index[a]
-        came_from[(k, "")] = None
-        best_g[(k, "")] = 0
-        push(frontier, (guess_any(k, ""), 0, k, ""))
+        came_from[k * 8] = None
+        best_g[k * 8] = 0
+        push(frontier, (guess_any(k, 0), 0, k, 0))
     give_up = GIVE_UP_AT[0]
     pops = 0
     while frontier:
-        _, g, h, axis = pop(frontier)
+        _, g, h, aid = pop(frontier)
         if h in goal_set:
-            return rebuild_points(came_from, (h, axis))
+            state = h * 8 + aid
+            path = []
+            while state is not None:
+                path.append(state >> 3)
+                before = came_from[state]
+                if before is None:
+                    break
+                state, crossed = before
+                path.extend(reversed(crossed))
+            return [POINTS[k] for k in path[::-1]]
         # Now and then look at the clock, a change that takes too long to route is dropped
         pops += 1
         if give_up and pops % 256 == 0 and time.perf_counter() > give_up:
             return None
-        if g > best_g[(h, axis)]:
+        here = h * 8 + aid
+        if g > best_g[here]:
             continue
-        for nxt, way, plain, cost, heading in GRID_STEPS[h]:
-            if axis and axis != way:
-                cost += BEND_COST / 2 if axis[0] == "D" else BEND_COST
+        turns = TURNS[aid]
+        for nxt, way, plain, cost, heading, wid in GRID_STEPS[h]:
+            cost += turns[wid]
             # Keep going straight over any wire that runs the other way
             crossed = []
             land = nxt
@@ -661,53 +704,60 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
                 cost = plain + OVERLAP_COST
             if land not in goal_set and (land in blocked_n or land in chip):
                 continue
-            cost += hist(land, 0)
+            if hist_n:
+                cost += hist(land, 0)
             if land in avoid_n:
                 cost += SQUEEZE_SHARE * cross_cost
             if land in touched:
                 cost += gap_cost(land, way)
-            state = (land, way)
+            state = land * 8 + wid
             ng = g + cost
             if ng < best_g.get(state, ng + 1):
                 best_g[state] = ng
-                came_from[state] = ((h, axis), crossed)
-                push(frontier, (ng + guess_any(land, way), ng, land, way))
+                came_from[state] = (here, crossed)
+                push(frontier, (ng + guess_any(land, wid), ng, land, wid))
         # A diagonal step to the next row, going on in the same diagonal costs no turn
-        for land, middle, slant, corners in GRID_DIAG[h]:
-            if middle in used_n or middle in blocked_n or land in used_n:
+        for land, middle, slant, corners, sid in GRID_DIAG[h]:
+            if middle in closed or land in used_n:
                 continue
             # A wire on both ends of a small diagonal beside this one would cross it
-            if all(k in used_n or k in blocked_n for k in corners[:2]) or all(k in used_n or k in blocked_n for k in corners[2:]):
+            if (corners[0] in closed and corners[1] in closed) or (corners[2] in closed and corners[3] in closed):
                 continue
             if land not in goal_set and land in blocked_n:
                 continue
             if (land in chip or middle in chip) and land not in goal_set:
                 continue
-            cost = (2 * STEP_COST + 2 * DIAG_EXTRA) + hist(middle, 0) + hist(land, 0) + (gap_cost(middle, "D") if middle in touched else 0)
-            cost += turn_cost(axis, slant)
-            state = (land, slant)
+            cost = 2 * STEP_COST + 2 * DIAG_EXTRA
+            if hist_n:
+                cost = cost + hist(middle, 0) + hist(land, 0)
+            cost = cost + (gap_cost(middle, "D") if middle in touched else 0)
+            cost += turns[sid]
+            state = land * 8 + sid
             ng = g + cost
             if ng < best_g.get(state, ng + 1):
                 best_g[state] = ng
-                came_from[state] = ((h, axis), [middle])
-                push(frontier, (ng + guess_any(land, slant), ng, land, slant))
+                came_from[state] = (here, [middle])
+                push(frontier, (ng + guess_any(land, sid), ng, land, sid))
         # A diagonal half step to the next lane or row, it never squeezes into a tight gap
-        for land, slant, first, second in GRID_HALF[h]:
+        for land, slant, first, second, sid in GRID_HALF[h]:
             if land in used_n or (land not in goal_set and land in blocked_n):
                 continue
             if land in chip and land not in goal_set:
                 continue
-            if (first in used_n or first in blocked_n) and (second in used_n or second in blocked_n):
+            if first in closed and second in closed:
                 continue
             if tight(land):
                 continue
-            cost = STEP_COST + DIAG_EXTRA + hist(land, 0) + (gap_cost(land, "D") if land in touched else 0) + turn_cost(axis, slant)
-            state = (land, slant)
+            cost = STEP_COST + DIAG_EXTRA
+            if hist_n:
+                cost = cost + hist(land, 0)
+            cost = cost + (gap_cost(land, "D") if land in touched else 0) + turns[sid]
+            state = land * 8 + sid
             ng = g + cost
             if ng < best_g.get(state, ng + 1):
                 best_g[state] = ng
-                came_from[state] = ((h, axis), [])
-                push(frontier, (ng + guess_any(land, slant), ng, land, slant))
+                came_from[state] = (here, [])
+                push(frontier, (ng + guess_any(land, sid), ng, land, sid))
     return None
 
 

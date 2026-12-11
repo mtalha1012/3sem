@@ -1,3 +1,4 @@
+import os
 import time
 
 from .build import Build, build_circuit
@@ -14,7 +15,7 @@ from .synth import synthesize
 SYNTH_SHARE = 0.15
 CGP_SHARE = 0.2
 # Genetic search rounds, each runs this many seeds for a fixed number of steps and keeps this many of the best circuits
-CGP_ROUNDS = ((4, 1, 40000), (2, 2, 40000), (1, 4, 40000))
+CGP_ROUNDS = ((2, 1, 8000), (1, 2, 8000)) if os.environ.get("BBOPT_FAST") == "1" else ((4, 1, 40000), (2, 2, 40000), (1, 4, 40000))
 # Extra rounds a circuit that does not fit on the board may get
 CGP_EXTRA_ROUNDS = 3
 
