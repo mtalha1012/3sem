@@ -9,9 +9,9 @@ from .netlist import chip_bill, chip_cost, prune
 from .place import BoardFullError, board_capacity
 from .synth import synthesize
 
-# Share of the time limit for each stage
-SYNTH_SHARE = 0.4
-CGP_SHARE = 0.3
+# Share of the time limit for each stage, what is left goes to placing and routing
+SYNTH_SHARE = 0.15
+CGP_SHARE = 0.2
 
 
 # A key that is the same for two circuits with the same gates and outputs
@@ -81,7 +81,9 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
             skipped += 1
             continue
         left = max(1.0, time_limit - (time.perf_counter() - began))
-        per_candidate = left / (len(ordered) - k)
+        # Dearer candidates are almost always skipped, so the time is split only with the ones as cheap as this one
+        rivals = sum(1 for x in ordered[k + 1:] if chip_cost(x.gates, cat, morph) <= chips_only + 1e-9)
+        per_candidate = left / (1 + rivals)
         try:
             b = build_circuit(c, spec, cat, morph=morph, strip_aware=strip_aware, improve=improve,
                               mode=mode, seed=seed, iters=2000, time_limit=per_candidate)

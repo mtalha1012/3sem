@@ -8,7 +8,8 @@ from .cost import CostMode, cost
 from .model import CONST0, CONST1, Catalog, Circuit, Spec
 from .netlist import MORPH_KINDS
 from .place import PlacedChip, Placement, default_io, pin_nets
-from .wire import wire
+from .verify import verify
+from .wire import rewire, wire
 
 Method = Literal["hc", "sa", "tabu"]
 
@@ -19,12 +20,14 @@ TENURE = 15
 # Annealing starts at this share of the starting cost and cools by this factor each step
 START_TEMP_SHARE = 0.10
 COOLING = 0.995
+# Tabu search and annealing stop after this many steps in a row with no new best, so the result does not hang on how fast the computer is
+STALL = 150
 
 
 # A copy of a placement that moves can change freely
 def copy_placement(p: Placement) -> Placement:
     chips = [PlacedChip(ch.part, ch.col) for ch in p.chips]
-    return Placement(chips, dict(p.slot_of), set(p.morphed), dict(p.io_strip))
+    return Placement(chips, dict(p.slot_of), set(p.morphed), dict(p.io_strip), set(p.swapped))
 
 
 # The net key that each switch or LED belongs to
@@ -156,8 +159,11 @@ def improve(c: Circuit, spec: Spec, p: Placement, cat: Catalog, method: Method, 
     history = [current_cost]
     temp = START_TEMP_SHARE * current_cost
     tabu_until: dict = {}
+    best_step = 0
     for step in range(iters):
         if time_limit is not None and time.perf_counter() - began > time_limit:
+            break
+        if step - best_step > STALL:
             break
         if method == "hc":
             # Take the best improving move, or stop at a local optimum
@@ -185,6 +191,7 @@ def improve(c: Circuit, spec: Spec, p: Placement, cat: Catalog, method: Method, 
                 tabu_until[touched] = step + TENURE
         if current_cost < best_cost - 1e-9:
             best, best_cost = current, current_cost
+            best_step = step
         history.append(current_cost)
     return best, history
 
@@ -194,47 +201,71 @@ def route_key(p: Placement, w, cat: Catalog, mode: CostMode) -> tuple:
     return (w.unrouted + w.overlaps, w.crossings, cost(p, w, cat, mode).total)
 
 
-# Move gates and chips at random and keep what makes the routed wires cleaner, so no wire has to share a hole or cross another
-# When the wires are clean, go on with moves that look cheaper with straight wires, and keep one only if the routed board stays clean and gets cheaper
-def polish_routing(c: Circuit, spec: Spec, p: Placement, w, cat: Catalog, *, seed: int = 0,
-                   mode: CostMode = "price", morph: bool = True, strip_aware: bool = True,
-                   seconds: float = 45.0, tries: int = 200, shorten_seconds: float = 20.0):
-    began = time.perf_counter()
-    rng = random.Random(seed)
+# Every small change PCB tools try when they untangle wires, in a fixed order
+# Pin swaps first, then gate swaps, then moving a gate to a free slot, then moving a switch or LED
+def swap_moves(c: Circuit, spec: Spec, p: Placement, cat: Catalog, morph: bool, strip_aware: bool):
+    gates = sorted(p.slot_of)
+    for gi in gates:
+        # A NOT on a XOR slot has its input and VCC on two pins that may swap too
+        on_xor = gi in p.morphed and cat.chips[p.chips[p.slot_of[gi][0]].part].kind == "XOR"
+        if c.gates[gi].b is not None or on_xor:
+            q = copy_placement(p)
+            q.swapped ^= {gi}
+            # A switch or LED may sit on one of the swapped pin strips, so it moves when its signal leaves
+            yield settle(c, spec, q, cat, strip_aware)
+    for gi in gates:
+        for gj in gates:
+            if gi < gj and c.gates[gi].kind == c.gates[gj].kind:
+                q = copy_placement(p)
+                q.slot_of[gi], q.slot_of[gj] = q.slot_of[gj], q.slot_of[gi]
+                yield settle(c, spec, q, cat, strip_aware)
+    for gi in gates:
+        taken = set(p.slot_of.values())
+        for slot in compatible_slots(c, p, cat, gi, morph):
+            if slot not in taken:
+                q = copy_placement(p)
+                q.slot_of[gi] = slot
+                yield settle(c, spec, q, cat, strip_aware)
+    if strip_aware:
+        legal = legal_io_strips(c, spec, p, cat, strip_aware)
+        for name in spec.inputs + spec.outputs:
+            for strip in legal[name]:
+                if strip != p.io_strip[name]:
+                    q = copy_placement(p)
+                    q.io_strip[name] = strip
+                    yield q
+
+
+# Bring the morphed gates and the switch and LED strips up to date after a gate moved
+def settle(c: Circuit, spec: Spec, q: Placement, cat: Catalog, strip_aware: bool) -> Placement:
+    refresh_morphed(c, q, cat)
+    repair_io(c, spec, q, cat, strip_aware)
+    return q
+
+
+# Untangle the wires the way PCB tools do, by swapping pins and gates and moving gates and switches
+# Every change is tried in turn and judged by real routing, only the wires it disturbs are routed again
+# A change is kept when the board gets cleaner or cheaper, and the sweeps go on until no change helps or time runs out
+def swap_search(c: Circuit, spec: Spec, p: Placement, w, cat: Catalog, *, mode: CostMode = "price",
+                morph: bool = True, strip_aware: bool = True, until: float | None = None,
+                seconds: float = 25.0):
+    end = time.perf_counter() + seconds if until is None else until
     best, best_wiring = p, w
     best_key = route_key(p, w, cat, mode)
-    best_straight = objective(c, spec, p, cat, mode)
-    clean_at = None
-    improved = False
-    for _ in range(tries):
-        now = time.perf_counter() - began
-        if best_key[:2] == (0, 0):
-            # The clock for the cost pass starts when the board first becomes clean
-            if clean_at is None:
-                clean_at = now
-            if now - clean_at > shorten_seconds:
+    improved = True
+    while improved and time.perf_counter() < end:
+        improved = False
+        for q in swap_moves(c, spec, best, cat, morph, strip_aware):
+            if time.perf_counter() > end:
                 break
-        elif now > seconds:
-            break
-        move = random_move(c, spec, best, cat, rng, morph, strip_aware)
-        if move is None:
-            continue
-        q = move[0]
-        # A clean board only changes when the move looks cheaper with straight wires, this saves most routing runs
-        straight = objective(c, spec, q, cat, mode)
-        if best_key[:2] == (0, 0) and straight >= best_straight:
-            continue
-        try:
-            q_wiring = wire(c, spec, q, cat, route=True, fast=True)
-        except RuntimeError:
-            continue
-        key = route_key(q, q_wiring, cat, mode)
-        if key < best_key:
-            best, best_wiring, best_key, best_straight = q, q_wiring, key, straight
-            improved = True
-    # The moves were compared with fast wiring, so wire the best placement once more with full search
-    if improved:
-        full = wire(c, spec, best, cat, route=True)
-        if route_key(best, full, cat, mode) <= best_key:
-            best_wiring = full
+            try:
+                q_wiring = rewire(c, spec, q, cat, best_wiring)
+            except RuntimeError:
+                continue
+            key = route_key(q, q_wiring, cat, mode)
+            # The board is simulated before a change is kept, so a change can never break the circuit
+            if key < best_key and verify(spec, q, q_wiring, cat)[0]:
+                best, best_wiring, best_key = q, q_wiring, key
+                improved = True
+                break
     return best, best_wiring

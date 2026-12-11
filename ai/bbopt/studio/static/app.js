@@ -5,8 +5,31 @@
   const L = window.Logic;
   const $ = (id) => document.getElementById(id);
   const PALETTE = ["#2f6fdb", "#8e44ad", "#00897b", "#c2185b", "#6d4c41", "#3949ab", "#ef6c00", "#0097a7", "#7cb342", "#5e35b1"];
-  const LOOP_COLOURS = ["#2f6fdb", "#e0457b", "#00a37a", "#ef8a00", "#8e44ad", "#0097a7", "#c0392b", "#6d8a00"];
-  const VIEWS = ["board", "schematic", "kmap", "search", "guide", "compare"];
+  const LOOP_COLOURS = ["#0a84ff", "#30b94d", "#ff3b30", "#a855f7", "#f59e0b", "#06b6d4", "#ec4899", "#84cc16"];
+  const VIEWS = ["board", "guide", "schematic", "table", "kmap", "search", "compare", "combine"];
+  const VIEW_INFO = {
+    board: ["Breadboard", "Every chip and wire where it goes on one 830 point breadboard. Click a chip or wire to see what it does, flip the switches below to test it"],
+    guide: ["Build steps", "Follow these steps on your own breadboard, one wire at a time"],
+    schematic: ["Gate diagram", "The gates that were chosen and which chip each one sits on"],
+    table: ["Truth table", "What each output should be for every input, you can edit it here"],
+    kmap: ["Karnaugh maps", "The loops used to find the simplest form of each output"],
+    search: ["How it was found", "Every stage of the search, from minimising to placing and wiring"],
+    compare: ["Compare methods", "Run several methods on the same function and compare their cost"],
+    combine: ["Combine examples", "Put several examples on one board"],
+  };
+  const HELP = {
+    board: ["Reading the breadboard", "Every chip and jumper sits exactly where it goes on one 830 point breadboard. The coloured wires carry one signal each, the same colours as the gate diagram. Flip the switches in the bar below and the wires that carry a 1 light up.", "Click a chip to see what sits on each of its 14 pins, or click a wire to see where it starts and ends."],
+    guide: ["Building it yourself", "The steps go in the order a person would build it, chips first, then power, then every signal wire. The board highlights the holes for the step you are on.", "Tick a step in the list on the right when it is done, or use the arrow keys to move through them."],
+    schematic: ["Reading the gate diagram", "These are the standard gate symbols. Signals flow from the inputs on the left to the outputs on the right. Each wire keeps the colour it has on the breadboard, and wires that carry a 1 for the inputs below glow.", "The small label under each gate names the chip and the slot it uses, so you can find it on the board."],
+    table: ["The truth table", "One row for every combination of the inputs, with what each output should be. Click an output cell to switch it between 0, 1 and x, or select it and type. Arrow keys move, and you can paste a column from a spreadsheet.", "Mark a row x when you do not care about it. The search can then pick whichever value gives the cheaper circuit."],
+    waveform: ["The waveform", "Every row of the table drawn as signals over time, inputs in blue and outputs in green. It is how a logic analyser would show the circuit stepping through every input.", "Look for outputs that change at the same moments, they often share gates."],
+    kmap: ["The Karnaugh map", "The truth table folded into a grid where neighbouring cells differ by one input. Each loop of 1s, 2s, 4s or 8s becomes one product term, and bigger loops mean fewer inputs in that term.", "The edges wrap around, so a loop can leave one side and come back on the other. Try the wrap view to see it."],
+    kmap_panel: ["What the map tells you", "The canonical form lists every row that is 1. The minimal cover is the fewest loops that cover every 1, and the prime implicants are every loop that cannot grow any bigger.", "When two covers cost the same, the search tries both and keeps the one that needs fewer chips."],
+    search: ["How the build was found", "Each stage on the left is one step of the search, from minimising the function to choosing gates, placing chips and routing wires. The numbers show how much work each stage did.", "Click a step at the top to jump straight to it."],
+    compare: ["Comparing methods", "Runs several gate methods on the same function so you can see what each one costs in chips and wire.", "Best already runs most of these and keeps the cheapest, this view shows you why it won."],
+    combine: ["Combining examples", "Puts several examples on one breadboard. Inputs with the same name share one switch.", "Rename outputs that clash, and untick outputs you do not need to save chips."],
+    result: ["The result", "The cheapest build that was found, checked on every input. The price adds up the chips, the jumper wire and a small cost for the chance of a loose wire.", "Click any chip or wire on the board to see its details here."],
+  };
   const METHOD_NAMES = { best: "Best", sop: "Minimised SOP", canonical: "Canonical", formula: "Formula as written", astar: "A* search", ucs: "Uniform cost", greedy: "Greedy", cgp: "Genetic programming" };
 
   // Everything the page knows, changed only through the functions below
@@ -34,8 +57,12 @@
     solving: null,
     playing: null,
     wireColour: "net",
+    glow: false,
     boxes: {},
   };
+
+  // Small functions to try from an empty board
+  const TRIES = [["Majority", "A B + B C + A C"], ["Odd parity", "A ^ B ^ C"], ["Half adder", "S = A ^ B; C = A B"], ["From minterms", "inputs A B C; F = m(1,2,5,7) + d(0)"]];
 
   // Escape text for HTML
   function esc(text) {
@@ -77,10 +104,10 @@
   }
 
   // Show a short message at the bottom of the page
-  function toast(text, isError) {
+  function toast(text, isError, isGood) {
     const t = $("toast");
     t.textContent = text;
-    t.className = "toast show" + (isError ? " err" : "");
+    t.className = "toast show" + (isError ? " err" : "") + (isGood ? " good" : "");
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => { t.className = "toast"; }, isError ? 5200 : 2600);
   }
@@ -164,11 +191,13 @@
     if (source !== "expr") {
       $("exprEditor").value = L.definitionsText(spec);
       $("exprMsgs").innerHTML = "";
+      $("formula").value = formulaText(spec);
     }
     renderMeters();
     scheduleParse();
     renderInspector();
     renderProbe();
+    renderButtons();
     if (S.view === "kmap") {
       renderView();
     }
@@ -180,6 +209,7 @@
     scheduleParse.timer = setTimeout(async () => {
       if (L.specProblems(S.spec).length) {
         S.minimize = null;
+        renderLive();
         return;
       }
       const key = specKey(S.spec);
@@ -187,6 +217,7 @@
         const { status: code, data } = await call("POST", "/api/parse", L.circuitText(S.spec));
         if (code === 200 && key === specKey(S.spec)) {
           S.minimize = data.minimize;
+          renderLive();
           if (S.view === "kmap") {
             renderView();
           }
@@ -195,6 +226,53 @@
         S.minimize = null;
       }
     }, 250);
+  }
+
+  // The spec as one line for the formula bar
+  function formulaText(spec) {
+    if (spec.outputs.every((o) => !spec.exprs[o] && !(spec.on[o] || []).length)) {
+      return "";
+    }
+    const lines = L.definitionsText(spec).trim().split("\n");
+    const sorted = [...spec.inputs].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    // Keep the inputs line when a name like EN would otherwise be read as E and N
+    const plain = spec.outputs.every((o) => spec.exprs[o]) && sorted.join(" ") === spec.inputs.join(" ") && !spec.inputs.some((i) => /^[A-Z]{2,6}$/.test(i));
+    return (plain ? lines.slice(1) : lines).join("; ");
+  }
+
+  // Read the formula bar into the definitions the parser knows
+  function onFormulaInput() {
+    const text = $("formula").value.trim();
+    if (S.libraryId) {
+      S.libraryId = null;
+      S.spec = Object.assign({}, S.spec, { name: "my_circuit" });
+      $("circuitName").value = "my_circuit";
+      renderLibrary();
+    }
+    if (!text) {
+      $("exprMsgs").innerHTML = "";
+      $("live").innerHTML = "";
+      return;
+    }
+    const lines = text.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => (L.isDefinition(x) || /^(inputs|name)\b/i.test(x) ? x : `F = ${x}`));
+    $("exprEditor").value = lines.join("\n");
+    onExprInput();
+  }
+
+  // The simplest form of each output, shown as soon as the function is known
+  function renderLive() {
+    const box = $("live");
+    const m = S.minimize;
+    if (!m || L.specProblems(S.spec).length || !$("formula").value.trim()) {
+      box.innerHTML = "";
+      return;
+    }
+    const lines = S.spec.outputs.filter((o) => m[o]).map((o) => {
+      const cover = m[o].cover;
+      const sop = cover.length ? cover.map((t) => L.termText(t, S.spec.inputs)).join(" + ") : "0";
+      return `<span class="chip"><span class="o">${esc(o)}</span> = ${esc(sop)}<button class="chip-copy" data-copy="${esc(`${o} = ${sop}`)}" title="Copy" aria-label="Copy ${esc(o)}"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></span>`;
+    }).join("");
+    box.innerHTML = lines ? `<span class="live-k">Simplest</span>${lines}` : "";
   }
 
   // Counts of inputs and outputs against what one board holds
@@ -215,6 +293,14 @@
     }
   }
 
+  // Keep the build button and its neighbour in step with the result
+  function renderButtons() {
+    const fresh = Boolean(S.result) && !isStale();
+    $("solveBtn").classList.toggle("busy", Boolean(S.solving));
+    $("solveLabel").textContent = S.solving ? "Building" : "Build";
+    $("solveBtn").classList.toggle("ready", !fresh && !S.solving && !L.specProblems(S.spec).length);
+  }
+
   // Draw the truth table editor
   function renderTable() {
     const spec = S.spec;
@@ -228,7 +314,7 @@
     let html = "<thead><tr><th class=\"rowno\">#</th>";
     spec.inputs.forEach((x) => { html += `<th class="in">${esc(x)}</th>`; });
     spec.outputs.forEach((o, k) => { html += `<th class="${k === 0 ? "sep" : ""}"><span class="out-name" title="Click to cycle the whole column">${esc(o)}</span></th>`; });
-    html += "</tr></thead><tbody>";
+    html += "<th class=\"mt\">Minterm</th></tr></thead><tbody>";
     for (let r = 0; r < 1 << n; r++) {
       html += `<tr data-row="${r}"${r === S.row ? " class=\"probe-row\"" : ""}><td class="rowno">${r}</td>`;
       for (let i = 0; i < n; i++) {
@@ -239,11 +325,59 @@
         const cur = S.cursor.row === r && S.cursor.col === k ? " cursor" : "";
         html += `<td class="cell v${v}${k === 0 ? " sep" : ""}${cur}" data-r="${r}" data-k="${k}">${v}</td>`;
       });
-      html += "</tr>";
+      html += `<td class="mt">m${r}</td></tr>`;
     }
     t.innerHTML = html + "</tbody>";
     t.tabIndex = 0;
     renderNotation();
+    renderWave();
+  }
+
+  // Every row of the table drawn as square waves, inputs first and outputs after
+  function renderWave() {
+    const box = $("wave");
+    const spec = S.spec;
+    const n = spec.inputs.length;
+    if (n < 1 || n > L.MAX_INPUTS) {
+      box.innerHTML = "";
+      return;
+    }
+    const rows = 1 << n;
+    const lanes = spec.inputs.map((x, i) => [x, (r) => L.bit(r, i, n), false]).concat(spec.outputs.map((o) => [o, (r) => L.cellValue(spec, o, r), true]));
+    // Drawn at the real pixel size of the panel, so text and lines never stretch
+    const W = Math.max(320, (box.clientWidth || 640) - 2);
+    const left = 70;
+    const laneH = Math.max(46, Math.min(90, ((box.clientHeight || 540) - 24) / lanes.length));
+    const step = (W - left - 10) / rows;
+    const out = [];
+    for (let r = 0; r <= rows; r++) {
+      out.push(`<line x1="${left + r * step}" y1="0" x2="${left + r * step}" y2="${lanes.length * laneH}" stroke="var(--rule-2)"/>`);
+    }
+    lanes.forEach(([name, value, isOut], li) => {
+      const hi = li * laneH + laneH * 0.22;
+      const lo = li * laneH + laneH * 0.78;
+      let d = "";
+      for (let r = 0; r < rows; r++) {
+        const v = value(r);
+        const y = v === 1 ? hi : v === "x" ? (hi + lo) / 2 : lo;
+        d += `${r === 0 ? "M" : "L"}${left + r * step},${y} L${left + (r + 1) * step},${y} `;
+      }
+      const colour = isOut ? "var(--good)" : "var(--accent)";
+      out.push(`<text x="12" y="${(hi + lo) / 2 + 4}" font-size="13" font-weight="600" fill="${isOut ? "var(--good)" : "var(--ink)"}" font-family="var(--ui)">${esc(name)}</text>`);
+      out.push(`<path d="${d}" fill="none" stroke="${colour}" stroke-width="2"/>`);
+    });
+    box.innerHTML = fixVars(`<svg viewBox="0 0 ${W} ${lanes.length * laneH}" width="${W}" height="${lanes.length * laneH}" style="display:block">${out.join("")}</svg>`);
+    // Draw again when the panel changes size, like in full screen
+    if (!box.dataset.watch && window.ResizeObserver) {
+      box.dataset.watch = "1";
+      let last = box.clientWidth;
+      new ResizeObserver(() => {
+        if (Math.abs(box.clientWidth - last) > 8) {
+          last = box.clientWidth;
+          renderWave();
+        }
+      }).observe(box);
+    }
   }
 
   // Minterm notation under the table
@@ -282,6 +416,7 @@
     document.querySelectorAll("#truthTable tr[data-row]").forEach((tr) => {
       tr.className = Number(tr.dataset.row) === S.row ? "probe-row" : "";
     });
+    renderWave();
   }
 
   // Next value when a cell is clicked
@@ -421,28 +556,46 @@
     spec.name = S.spec.name;
     const box = $("exprMsgs");
     if (errors.length) {
-      box.innerHTML = errors.map((e) => `<div class="msg err"><span>${e.line ? `Line ${e.line}` : "Check"}</span><span>${esc(e.message)}</span></div>`).join("");
+      $("live").innerHTML = "";
+      // Show the part with the mistake and mark the spot, so it is clear where to look
+      const lines = $("exprEditor").value.split("\n");
+      box.innerHTML = errors.map((e) => {
+        const src = e.line ? lines[e.line - 1] || "" : "";
+        const at = Math.min(Math.max(0, e.col || 0), src.length);
+        const spot = src ? `<code class="err-at">${esc(src.slice(0, at))}<mark>${esc(src.slice(at, at + 1) || " ")}</mark>${esc(src.slice(at + 1))}</code>` : "";
+        return `<div class="msg err"><span>${e.line && lines.length > 1 ? `Part ${e.line}` : "Check"}</span><span>${esc(e.message)}</span>${spot}</div>`;
+      }).join("");
       return;
     }
-    box.innerHTML = `<div class="msg ok"><span class="dot ok"></span><span>${spec.inputs.length} inputs <code>${esc(spec.inputs.join(" "))}</code>, ${spec.outputs.length} outputs, the table is up to date</span></div>`;
+    box.innerHTML = "";
     setSpec(spec, "expr");
   }
 
   // The list of test circuits with their saved best builds
   function renderLibrary() {
-    $("libList").innerHTML = S.library.map((x) => {
+    const q = ($("libFilter") ? $("libFilter").value : "").trim().toLowerCase();
+    const items = S.library.filter((x) => !q || `${x.id} ${x.title} ${x.spec.inputs.join(" ")} ${x.spec.outputs.join(" ")}`.toLowerCase().includes(q));
+    $("libList").innerHTML = items.map((x) => {
       const c = S.cache[x.id];
-      const best = c ? `<b>${pkr(c.cost.total)}</b>${count(c.chips.length, "chip", "chips")}` : `<span class="muted">${x.cached ? "loading" : "not saved"}</span>`;
+      const parts = x.title.split(", ");
+      const name = parts.shift();
+      const what = parts.join(", ");
+      const pins = (list, k) => list.map((v) => `<span class="pin ${k}">${esc(v)}</span>`).join("");
+      const foot = c ? `<span class="li-chips">${count(c.chips.length, "chip", "chips")}, ${c.wires.length} wires</span><b>${pkr(c.cost.total)} <small>PKR</small></b>` : `<span class="li-chips">${x.cached ? "Loading" : "Not built yet"}</span>`;
       return `<button class="lib-item${S.libraryId === x.id ? " active" : ""}" data-id="${esc(x.id)}">
-        <span class="t">${esc(x.id)}</span><span class="best">${best}</span>
-        <span class="d">${esc(x.title)}</span>
-        <span class="io">${esc(x.spec.inputs.join(" "))} to ${esc(x.spec.outputs.join(" "))}</span></button>`;
-    }).join("");
+        <span class="t">${esc(name)}</span>
+        <span class="d">${esc((what || x.id).replace(/^./, (ch) => ch.toUpperCase()))}</span>
+        <span class="io">${pins(x.spec.inputs, "i")}<span class="arrow">&rarr;</span>${pins(x.spec.outputs, "o")}</span>
+        <span class="li-foot">${foot}</span></button>`;
+    }).join("") || "<p class=\"muted\">No example matches that.</p>";
   }
 
   // Open one library circuit and its saved build
   function openLibrary(id) {
     const item = S.library.find((x) => x.id === id);
+    if ($("examples").open) {
+      $("examples").close();
+    }
     S.libraryId = id;
     const spec = Object.assign({}, item.spec, { name: item.id });
     setSpec(spec, "library");
@@ -453,21 +606,25 @@
     } else {
       S.result = null;
       renderAll();
-      status(`Opened ${id}, press Solve to build it`);
+      status(`Opened ${id}, press Build circuit to build it`);
     }
     renderLibrary();
   }
 
   // The block editor for combining test circuits
   function renderCombine() {
-    $("combineAdd").innerHTML = S.library.map((x) => `<option value="${esc(x.id)}">${esc(x.id)}, ${esc(x.title)}</option>`).join("");
+    const pins = (list, k) => list.map((v) => `<span class="pin ${k}">${esc(v)}</span>`).join("");
+    const nice = (x) => x.title.split(", ")[0];
+    // The textbook K map problems are left out, they are exercises and not parts to combine
+    $("combinePicks").innerHTML = S.library.filter((x) => !x.id.startsWith("kmap_")).map((x) => `<button class="cmb-pick" data-add="${esc(x.id)}" title="${esc(x.title)}"><span class="t">${esc(nice(x))}</span><span class="plus">+</span><span class="io">${pins(x.spec.inputs, "i")}<span class="arrow">&rarr;</span>${pins(x.spec.outputs, "o")}</span></button>`).join("");
     $("combineBlocks").innerHTML = S.combine.map((b, bi) => {
       const item = S.library.find((x) => x.id === b.id);
-      const ins = item.spec.inputs.map((i) => `<span class="from">${esc(i)}</span><input data-b="${bi}" data-in="${esc(i)}" value="${esc(b.inputs[i] || i)}" spellcheck="false" aria-label="Shared name for ${esc(i)}">`).join("");
-      const outs = item.spec.outputs.map((o) => `<label class="from check"><input type="checkbox" data-b="${bi}" data-keep="${esc(o)}" ${b.skip[o] ? "" : "checked"}> ${esc(o)}</label><input data-b="${bi}" data-out="${esc(o)}" value="${esc(b.outputs[o] || o)}" spellcheck="false" aria-label="New name for ${esc(o)}">`).join("");
-      return `<div class="block"><div class="block-head"><b>${esc(item.id)}</b><button class="btn ghost small" data-remove="${bi}">Remove</button></div>
-        <div class="map-grid"><span class="k">Inputs, same name means the same switch</span>${ins}<span class="k">Outputs</span>${outs}</div></div>`;
-    }).join("");
+      const ins = item.spec.inputs.map((i) => `<span class="map-pin"><span class="pin i">${esc(i)}</span><span class="arrow">&rarr;</span><input data-b="${bi}" data-in="${esc(i)}" value="${esc(b.inputs[i] || i)}" spellcheck="false" aria-label="Shared name for ${esc(i)}"></span>`).join("");
+      const outs = item.spec.outputs.map((o) => `<span class="map-pin${b.skip[o] ? " off" : ""}"><label class="keep" title="Keep this output"><input type="checkbox" data-b="${bi}" data-keep="${esc(o)}" ${b.skip[o] ? "" : "checked"}><span class="pin o">${esc(o)}</span></label><span class="arrow">&rarr;</span><input data-b="${bi}" data-out="${esc(o)}" value="${esc(b.outputs[o] || o)}" spellcheck="false" aria-label="New name for ${esc(o)}"></span>`).join("");
+      return `<div class="block"><div class="block-head"><b>${esc(nice(item))}</b><span class="sub">${esc(item.id)}</span><span class="spacer"></span><button class="btn ghost small" data-remove="${bi}">Remove</button></div>
+        <div class="map-sec"><span class="k">Inputs</span><div class="map-row">${ins}</div><span class="hint-s">Give two inputs the same name to share one switch</span></div>
+        <div class="map-sec"><span class="k">Outputs</span><div class="map-row">${outs}</div><span class="hint-s">Click an output to leave it out, rename it if it clashes</span></div></div>`;
+    }).join("") || "<div class=\"cmb-empty\">Nothing yet. Pick two or more examples above to put them on one board.</div>";
     renderCombineMsgs();
   }
 
@@ -482,8 +639,12 @@
 
   // Wire up the combine pane
   function bindCombine() {
-    $("combineAddBtn").addEventListener("click", () => {
-      const id = $("combineAdd").value;
+    $("combinePicks").addEventListener("click", (e) => {
+      const pick = e.target.closest("[data-add]");
+      if (!pick) {
+        return;
+      }
+      const id = pick.dataset.add;
       const used = new Set(S.combine.flatMap((b) => {
         const item = S.library.find((x) => x.id === b.id);
         return item.spec.outputs.map((o) => b.outputs[o] || o);
@@ -513,6 +674,7 @@
         b.outputs[el.dataset.out] = el.value;
       } else if (el.dataset.keep) {
         b.skip[el.dataset.keep] = !el.checked;
+        el.closest(".map-pin").classList.toggle("off", !el.checked);
       }
       renderCombineMsgs();
     });
@@ -534,24 +696,8 @@
       S.result = null;
       renderAll();
       setView("kmap");
-      toast(`Combination ready, ${spec.inputs.length} inputs and ${spec.outputs.length} outputs. Press Solve to build it`);
+      toast(`Combination ready, ${spec.inputs.length} inputs and ${spec.outputs.length} outputs. Press Build circuit to build it`);
     });
-  }
-
-  // Pick a different editor in the left panel
-  function setPane(pane) {
-    S.pane = pane;
-    document.querySelectorAll("#specTabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.pane === pane)));
-    for (const p of ["table", "expr", "library", "combine"]) {
-      $(`pane-${p}`).classList.toggle("hidden", p !== pane);
-    }
-    if (pane === "expr") {
-      $("exprEditor").value = L.definitionsText(S.spec);
-      $("exprMsgs").innerHTML = "";
-    }
-    if (pane === "combine") {
-      renderCombine();
-    }
   }
 
   // Pick a different view in the centre
@@ -562,12 +708,57 @@
       $(`view-${v}`).classList.toggle("hidden", v !== view);
     }
     $("zoomTools").classList.toggle("hidden", !["board", "schematic"].includes(view));
+    $("app").dataset.view = view;
+    if (view !== "kmap" && window.KMapView) {
+      KMapView.stop();
+    }
+    $("viewTitle").textContent = VIEW_INFO[view][0];
+    $("viewHelp").dataset.help = view;
+    $("probe").classList.toggle("hidden", !["board", "schematic", "table"].includes(view));
     renderView();
+    renderInspector();
+  }
+
+  // A small help card under a question mark button, like a note in the margin
+  function showHelp(btn) {
+    const open = document.querySelector(".help-pop");
+    const same = open && open.dataset.for === btn.dataset.help;
+    closeHelp();
+    const note = HELP[btn.dataset.help];
+    if (same || !note) {
+      return;
+    }
+    const pop = document.createElement("div");
+    pop.className = "help-pop";
+    pop.dataset.for = btn.dataset.help;
+    pop.setAttribute("role", "dialog");
+    pop.innerHTML = `<div class="hp-head"><b>${esc(note[0])}</b><button class="hp-x" aria-label="Close">&times;</button></div><p>${esc(note[1])}</p><div class="hp-tip"><b>Tip</b> ${esc(note[2])}</div>`;
+    document.body.appendChild(pop);
+    const a = btn.getBoundingClientRect();
+    const b = pop.getBoundingClientRect();
+    let top = a.bottom + 8;
+    let left = a.left - 12;
+    if (top + b.height > innerHeight - 8) {
+      top = a.top - b.height - 8;
+    }
+    if (left + b.width > innerWidth - 16) {
+      left = innerWidth - b.width - 16;
+    }
+    pop.style.top = `${Math.max(8, top)}px`;
+    pop.style.left = `${Math.max(16, left)}px`;
+  }
+
+  // Remove the help card if one is showing
+  function closeHelp() {
+    const open = document.querySelector(".help-pop");
+    if (open) {
+      open.remove();
+    }
   }
 
   // Draw the view that is showing
   function renderView() {
-    const draw = { board: renderBoardView, schematic: renderSchematic, kmap: renderKmaps, search: renderSearch, guide: renderGuide, compare: renderCompare };
+    const draw = { board: renderBoardView, schematic: renderSchematic, kmap: renderKmaps, search: renderSearch, guide: renderGuide, compare: renderCompare, table: paintCells, combine: renderCombine };
     draw[S.view]();
   }
 
@@ -576,6 +767,7 @@
     renderView();
     renderInspector();
     renderProbe();
+    renderButtons();
   }
 
   // An empty state with a short direction
@@ -597,9 +789,17 @@
 
   // Pixel height of a row, the rails sit a little away from the strips
   function hy(row) {
+    // The lanes outside the outer rails sit half a step beyond them
+    if (row === "top.5") {
+      return hy(ROWS[0]) - P / 2;
+    }
     if (row.endsWith(".5")) {
       const base = row.slice(0, -2);
-      return (hy(base) + hy(ROWS[ROWS.indexOf(base) + 1])) / 2;
+      const next = ROWS[ROWS.indexOf(base) + 1];
+      if (next === undefined) {
+        return hy(base) + P / 2;
+      }
+      return (hy(base) + hy(next)) / 2;
     }
     const shift = row[0] === "T" ? -0.7 : row[0] === "B" ? 0.7 : 0;
     return MY + (ROW_Y[row] + shift) * P;
@@ -722,6 +922,9 @@
       }
       const live = v && w.net !== "VCC" && w.net !== "GND" ? " live" : "";
       const focus = (opt.focusNet && opt.focusNet === w.net) || (focusWires && opt.focusWire === wi) ? " focus" : "";
+      if (live && S.glow) {
+        out.push(`<polyline class="wire-glow" points="${pts}" stroke="var(--high)" stroke-width="8" pointer-events="none"/>`);
+      }
       out.push(`<polyline class="wire${live}${focus}" data-net="${esc(w.net)}" points="${pts}" stroke="${colour}" stroke-width="3"/>`);
       for (const h of [w.a, w.b]) {
         out.push(`<circle cx="${hx(h[1])}" cy="${hy(h[0])}" r="2.6" fill="${colour}" pointer-events="none"/>`);
@@ -731,21 +934,24 @@
     for (const x of r.io) {
       const cx = hx(x.hole[1]);
       const cy = hy(x.hole[0]);
+      // Switches and LEDs point away from the centre gap, so they sit over the edge of the board and not over the wires
+      const s = cy < (hy("e") + hy("f")) / 2 ? -1 : 1;
       if (x.kind === "switch") {
         const i = r.spec.inputs.indexOf(x.name);
         const on = L.bit(S.row, i, n);
+        const top = s < 0 ? cy - 26 : cy + 13;
         out.push(`<g class="switch" data-input="${i}" tabindex="0" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="Switch ${esc(x.name)}">`);
-        out.push(`<rect x="${cx - 11}" y="${cy - 26}" width="22" height="13" rx="6.5" fill="${on ? "var(--high)" : "var(--panel)"}" stroke="var(--ink-2)" stroke-width="1.2"/>`);
-        out.push(`<circle cx="${on ? cx + 4.5 : cx - 4.5}" cy="${cy - 19.5}" r="4.3" fill="${on ? "#fff" : "var(--ink-2)"}"/>`);
-        out.push(`<line x1="${cx}" y1="${cy - 13}" x2="${cx}" y2="${cy}" stroke="var(--ink-2)" stroke-width="1.4"/>`);
-        out.push(`<text x="${cx}" y="${cy - 30}" font-size="10.5" fill="var(--ink)" text-anchor="middle" font-family="var(--mono)" font-weight="600">${esc(x.name)}</text>`);
+        out.push(`<line x1="${cx}" y1="${cy + s * 13}" x2="${cx}" y2="${cy}" stroke="var(--ink-2)" stroke-width="1.4"/>`);
+        out.push(`<rect class="sw-body" x="${cx - 7.5}" y="${top}" width="15" height="13" rx="6.5" fill="${on ? "var(--high)" : "var(--panel)"}" stroke="var(--ink-2)" stroke-width="1.2"/>`);
+        out.push(`<circle cx="${on ? cx + 2.4 : cx - 2.4}" cy="${top + 6.5}" r="3.8" fill="${on ? "#fff" : "var(--ink-2)"}"/>`);
+        out.push(`<text x="${cx}" y="${s < 0 ? cy - 30 : cy + 38}" font-size="10.5" fill="var(--ink)" text-anchor="middle" font-family="var(--mono)" font-weight="600">${esc(x.name)}</text>`);
         out.push(`<circle cx="${cx}" cy="${cy}" r="3" fill="var(--ink-2)"/></g>`);
       } else {
         const v = L.outputValue(r, x.name, S.row);
         const lit = v ? `fill="var(--led)" filter="url(#glow)"` : `fill="var(--panel)"`;
-        out.push(`<g class="led-g" data-led="${esc(x.name)}"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 16}" stroke="var(--ink-2)" stroke-width="1.4"/>`);
-        out.push(`<circle cx="${cx}" cy="${cy + 22}" r="7" ${lit} stroke="var(--led)" stroke-width="1.6"/>`);
-        out.push(`<text x="${cx}" y="${cy + 44}" font-size="10.5" fill="var(--ink)" text-anchor="middle" font-family="var(--mono)" font-weight="600">${esc(x.name)}</text>`);
+        out.push(`<g class="led-g" data-led="${esc(x.name)}"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + s * 16}" stroke="var(--ink-2)" stroke-width="1.4"/>`);
+        out.push(`<circle cx="${cx}" cy="${cy + s * 22}" r="7" ${lit} stroke="var(--led)" stroke-width="1.6"/>`);
+        out.push(`<text x="${cx}" y="${s > 0 ? cy + 44 : cy - 34}" font-size="10.5" fill="var(--ink)" text-anchor="middle" font-family="var(--mono)" font-weight="600">${esc(x.name)}</text>`);
         out.push(`<circle cx="${cx}" cy="${cy}" r="3" fill="var(--ink-2)"/></g>`);
       }
     }
@@ -808,6 +1014,48 @@
       drag = null;
       host.classList.remove("dragging");
     };
+  }
+
+  // Save the board or the gate diagram as a PNG picture, with every style written into the drawing
+  function saveImage() {
+    const host = $(S.view === "board" ? "boardHost" : "schemHost");
+    const svg = host && host.querySelector("svg");
+    if (!svg) {
+      return;
+    }
+    const copy = svg.cloneNode(true);
+    const props = ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "opacity", "fill-opacity", "font-family", "font-size", "font-weight", "paint-order", "display", "filter"];
+    const from = svg.querySelectorAll("*");
+    copy.querySelectorAll("*").forEach((el, i) => {
+      const cs = getComputedStyle(from[i]);
+      el.setAttribute("style", props.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(";"));
+    });
+    const [x, y, w, h] = (svg.dataset.fit || `0 0 ${svg.dataset.w} ${svg.dataset.h}`).split(" ").map(Number);
+    copy.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+    copy.setAttribute("width", w);
+    copy.setAttribute("height", h);
+    const bg = getComputedStyle(document.body).getPropertyValue("--panel").trim() || "#fff";
+    copy.insertAdjacentHTML("afterbegin", `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${bg}"/>`);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.onload = () => {
+      const scale = 3;
+      const canvas = document.createElement("canvas");
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${S.spec.name}-${S.view === "board" ? "breadboard" : "gate-diagram"}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      }, "image/png");
+    };
+    img.src = url;
   }
 
   // Forget the zoom of a view so it fits again
@@ -898,7 +1146,7 @@
     const view = $("view-board");
     const r = S.result;
     if (!r) {
-      view.innerHTML = emptyState("No board yet", "Describe a function on the left, or open a test circuit from the library, then press Solve.");
+      view.innerHTML = `<div class="empty"><b>Type a function above and press Build</b><span>Or try one of these</span><div class="quick">${TRIES.map(([label, text]) => `<button data-try="${esc(text)}">${esc(label)}</button>`).join("")}</div></div>`;
       return;
     }
     const focusChip = S.pinned && S.pinned.kind === "chip" ? S.pinned.index : null;
@@ -937,12 +1185,12 @@
       box.innerHTML = `<span class="lbl">Use 1 to ${L.MAX_INPUTS} inputs</span>`;
       return;
     }
-    let html = `<span class="group"><span class="lbl">Inputs</span>`;
+    let html = `<span class="group"><span class="lbl">${r ? "Flip a switch" : "Inputs"}</span>`;
     spec.inputs.forEach((x, i) => {
       const on = L.bit(S.row, i, n);
       html += `<button class="toggle${on ? " on" : ""}" data-flip="${i}" aria-pressed="${on ? "true" : "false"}"><i></i>${esc(x)}</button>`;
     });
-    html += `</span><span class="group"><span class="lbl">${r ? "LEDs" : "Spec"}</span>`;
+    html += `</span><span class="group"><span class="lbl">${r ? "Lights" : "Wanted"}</span>`;
     spec.outputs.forEach((o) => {
       const want = L.cellValue(spec, o, S.row);
       const got = r ? L.outputValue(r, o, S.row) : want;
@@ -992,219 +1240,194 @@
   // Centre of the inverting bubble of each gate symbol that has one
   const BUBBLE = { NAND: 38.6, NOR: 43.6, NOT: 35.6 };
 
-  // Place the gates in columns by depth, inputs on the left and outputs on the right
-  function schematicLayout(r) {
-    const c = r.circuit;
-    const n = c.n_inputs;
-    const depth = [];
-    for (let i = 0; i < n; i++) {
-      depth.push(0);
-    }
-    c.gates.forEach((g) => {
-      const d = Math.max(depth[g.a], g.b === null || g.b === undefined ? 0 : depth[g.b]) + 1;
-      depth.push(d);
-    });
-    const maxDepth = Math.max(1, ...depth);
-    const columns = [];
-    for (let d = 0; d <= maxDepth; d++) {
-      columns.push([]);
-    }
-    depth.forEach((d, sid) => columns[d].push(sid));
-    const y = {};
-    columns[0].forEach((sid, k) => { y[sid] = k; });
-    for (let d = 1; d <= maxDepth; d++) {
-      const col = columns[d];
-      const want = (sid) => {
-        const g = c.gates[sid - n];
-        const ys = [y[g.a]];
-        if (g.b !== null && g.b !== undefined) {
-          ys.push(y[g.b]);
-        }
-        return ys.reduce((a, b) => a + b, 0) / ys.length;
-      };
-      col.sort((a, b) => want(a) - want(b));
-      col.forEach((sid, k) => { y[sid] = k; });
-    }
-    const tallest = Math.max(...columns.map((col) => col.length));
-    const GAP_Y = 78;
-    const GAP_X = 112;
-    const pos = {};
-    columns.forEach((col, d) => {
-      const offset = ((tallest - col.length) * GAP_Y) / 2;
-      col.forEach((sid, k) => {
-        pos[sid] = { x: 70 + d * GAP_X, y: 50 + offset + k * GAP_Y };
-      });
-    });
-    return { pos, maxDepth, tallest, GAP_X, GAP_Y };
-  }
-
-  // The schematic view, standard gate symbols with chip and slot labels
+  // The schematic view, a layered drawing with square wires, see schemlayout.js for the layout
   function renderSchematic() {
     const view = $("view-schematic");
     const r = S.result;
     if (!r) {
-      view.innerHTML = emptyState("No schematic yet", "Solve a circuit to see its gates and how they sit on the chips.");
+      view.innerHTML = emptyState("No schematic yet", "Press Build circuit to see the gates and how they sit on the chips.");
       return;
     }
     const c = r.circuit;
     const n = c.n_inputs;
-    const lay = schematicLayout(r);
-    const W = 70 + (lay.maxDepth + 1) * lay.GAP_X + 90;
-    const H = 50 + lay.tallest * lay.GAP_Y + 30;
+    // The layout depends only on the circuit, so it is worked out once and kept while the rows change
+    if (!S.schemCache || S.schemCache.r !== r) {
+      const entry = { r, lay: null };
+      S.schemCache = entry;
+      SchemElk.layout(c, r.spec.outputs, GATE_OUT).catch(() => SchemLayout.layout(c, r.spec.outputs, GATE_OUT)).then((lay) => {
+        entry.lay = lay;
+        if (S.schemCache === entry && S.view === "schematic") {
+          renderSchematic();
+        }
+      });
+    }
+    const lay = S.schemCache.lay;
+    if (!lay) {
+      view.innerHTML = emptyState("Arranging the gates", "Finding the cleanest way to draw this circuit.");
+      return;
+    }
+    const W = lay.width;
+    const H = lay.height;
     const val = (sid) => L.maskBit(r.signals[sid].mask, S.row);
-    const outPoint = (sid) => sid < n ? { x: lay.pos[sid].x + 12, y: lay.pos[sid].y } : { x: lay.pos[sid].x + GATE_OUT[c.gates[sid - n].kind], y: lay.pos[sid].y };
     const parts = [`<svg class="schem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}">`];
-    const wires = [];
+    // Wires take the same colour as on the breadboard and glow while they carry a 1
+    const palette = netColours(r);
+    const colourOf = (sid) => {
+      if (S.wireColour === "logic") {
+        return val(sid) ? "var(--high)" : "var(--low)";
+      }
+      return palette[r.signals[sid].name] || "var(--ink-3)";
+    };
+    const glow = lay.wires.filter((w) => S.glow && val(w.net)).map((w) => `<path class="net-glow" d="${w.d}"/>`);
+    const wires = glow.concat(lay.wires.map((w) => `<path class="net${val(w.net) ? " hi" : ""}" data-net="${w.net}" d="${w.d}" style="stroke:${colourOf(w.net)}"/>`));
+    const dots = lay.dots.map((d) => `<circle class="junction" cx="${d.x}" cy="${d.y}" r="3" fill="${colourOf(d.net)}"/>`);
     const shapes = [];
     c.gates.forEach((g, gi) => {
       const sid = n + gi;
-      const p = lay.pos[sid];
-      const ins = g.kind === "NOT" ? [g.a] : [g.a, g.b];
-      ins.forEach((src, k) => {
-        const from = outPoint(src);
-        const toY = ins.length === 1 ? p.y : p.y - 8 + 16 * k;
-        const toX = p.x + (g.kind === "OR" || g.kind === "NOR" || g.kind === "XOR" ? 4 : 0);
-        const mid = (from.x + toX) / 2;
-        wires.push(`<path class="net${val(src) ? " hi" : ""}" d="M${from.x} ${from.y} C${mid} ${from.y} ${mid} ${toY} ${toX} ${toY}"/>`);
-      });
+      const p = lay.nodes[sid];
       const slot = r.slots[gi];
       const chip = r.chips[slot.chip];
-      const tf = `translate(${p.x} ${p.y - 15})`;
-      shapes.push(`<g data-gate="${gi}"><path class="gate-shape" transform="${tf}" d="${gatePath(g.kind)}"/>`);
+      const on = val(sid);
+      shapes.push(`<g data-gate="${gi}" class="gate${on ? " hi" : ""}"><path class="gate-shape" transform="translate(${p.x} ${p.y - 15})" d="${gatePath(g.kind)}"/>`);
       if (g.kind === "XOR") {
-        shapes.push(`<path class="gate-shape" transform="translate(${p.x - 6} ${p.y - 15})" d="M0 0 Q12 15 0 30" fill="none"/>`);
+        shapes.push(`<path class="gate-shape back" transform="translate(${p.x - 6} ${p.y - 15})" d="M0 0 Q12 15 0 30" fill="none"/>`);
       }
       if (BUBBLE[g.kind]) {
         shapes.push(`<circle class="gate-shape" cx="${p.x + BUBBLE[g.kind]}" cy="${p.y}" r="3.6"/>`);
       }
-      const label = `${chip.part} #${slot.chip + 1}.${slot.slot + 1}${slot.morphed ? " as NOT" : ""}`;
-      shapes.push(`<text class="lab" x="${p.x + 20}" y="${p.y + 28}" text-anchor="middle">${esc(label)}</text>`);
-      shapes.push(`<text x="${p.x + 18}" y="${p.y + 4}" text-anchor="middle" font-size="9" style="fill:var(--ink-3)">${g.kind === "NOT" ? "" : esc(g.kind)}</text>`);
+      const mid = { AND: 16, NAND: 16, OR: 21, NOR: 21, XOR: 22 };
+      if (mid[g.kind]) {
+        shapes.push(`<text class="gk" x="${p.x + mid[g.kind]}" y="${p.y + 3}" text-anchor="middle">${esc(g.kind)}</text>`);
+      }
+      const label = `${chip.part} #${slot.chip + 1}.${slot.slot + 1}`;
+      const tip = slot.morphed ? `${chip.part} gate wired as NOT` : `${chip.part} chip ${slot.chip + 1}, gate ${slot.slot + 1}`;
+      if ($("icToggle").checked) {
+        shapes.push(`<text class="lab" x="${p.x + 18}" y="${p.y + 25}" text-anchor="middle"><title>${esc(tip)}</title>${esc(label)}</text>`);
+      }
       const name = r.signals[sid].name;
-      const lastColumn = p.x === 70 + lay.maxDepth * lay.GAP_X;
-      if (!/^n\d+$/.test(name) && !lastColumn) {
-        shapes.push(`<text x="${p.x + 50}" y="${p.y - 7}">${esc(name)}</text>`);
+      if (!/^n\d+$/.test(name) && !Object.values(c.outputs).includes(sid)) {
+        shapes.push(`<text class="sig" x="${p.out + 4}" y="${p.y - 6}">${esc(name)}</text>`);
       }
       shapes.push("</g>");
     });
     for (let i = 0; i < n; i++) {
-      const p = lay.pos[i];
-      shapes.push(`<circle cx="${p.x + 12}" cy="${p.y}" r="3.5" class="pin-dot"/><text x="${p.x}" y="${p.y + 4}" text-anchor="end">${esc(r.spec.inputs[i])} ${val(i)}</text>`);
+      const p = lay.nodes[i];
+      const on = val(i);
+      shapes.push(`<g class="in-pin${on ? " hi" : ""}"><text x="${p.x - 30}" y="${p.y + 4.5}" text-anchor="end">${esc(r.spec.inputs[i])}</text><rect class="bit" x="${p.x - 24}" y="${p.y - 8}" width="16" height="16" rx="4"/><text class="bit-t" x="${p.x - 16}" y="${p.y + 4}" text-anchor="middle">${on}</text><circle cx="${p.x}" cy="${p.y}" r="3.2" class="pin-dot"/></g>`);
     }
-    const outX = 70 + (lay.maxDepth + 1) * lay.GAP_X - 20;
     r.spec.outputs.forEach((o, k) => {
+      const p = lay.nodes[`o${k}`];
       const sid = c.outputs[o];
-      const y = sid >= 0 ? lay.pos[sid].y + (k > 0 && r.spec.outputs.slice(0, k).some((q) => c.outputs[q] === sid) ? 18 : 0) : 50 + k * lay.GAP_Y;
       const v = L.outputValue(r, o, S.row);
-      if (sid >= 0) {
-        const from = outPoint(sid);
-        wires.push(`<path class="net${v ? " hi" : ""}" d="M${from.x} ${from.y} C${(from.x + outX) / 2} ${from.y} ${(from.x + outX) / 2} ${y} ${outX} ${y}"/>`);
-      }
-      shapes.push(`<circle cx="${outX + 7}" cy="${y}" r="6.5" fill="${v ? "var(--led)" : "var(--panel)"}" stroke="var(--led)" stroke-width="1.6"/><text x="${outX + 20}" y="${y + 4}">${esc(o)}${sid < 0 ? (sid === L.CONST1 ? " = 1" : " = 0") : ""}</text>`);
+      shapes.push(`<circle cx="${p.x + 8}" cy="${p.y}" r="6.5" fill="${v ? "var(--led)" : "var(--panel)"}" stroke="var(--led)" stroke-width="1.6"/><text x="${p.x + 21}" y="${p.y + 4.5}" class="out-t">${esc(o)}${sid < 0 ? (sid === L.CONST1 ? " = 1" : " = 0") : ""}</text>`);
     });
-    parts.push(wires.join(""), shapes.join(""), "</svg>");
+    parts.push(wires.join(""), dots.join(""), shapes.join(""), "</svg>");
     view.innerHTML = `<div class="svg-host" id="schemHost">${fixVars(parts.join(""))}</div>`;
     panZoom($("schemHost"), "schematic");
   }
 
-  // One K map as SVG, with loops for the chosen terms
-  function kmapSvg(spec, out, mini, showAll) {
-    const n = spec.inputs.length;
-    const lay = L.kmapLayout(n);
-    const CELL = 46;
-    const left = 64;
-    const terms = mini ? (showAll ? mini.primes : mini.cover) : [];
-    const pieces = [];
-    const rowLabel = spec.inputs.slice(lay.lead, lay.lead + lay.rowVars).join("");
-    const colLabel = spec.inputs.slice(lay.lead + lay.rowVars).join("");
-    const mapW = lay.maps[0].cols.length * CELL;
-    const mapH = lay.maps[0].rows.length * CELL;
-    // Six inputs give four maps in a 2 by 2 grid, the first fixed input picks the grid row and the second the column
-    const gridCols = lay.lead === 2 ? 2 : lay.maps.length;
-    const gridRows = Math.ceil(lay.maps.length / gridCols);
-    lay.maps.forEach((m, mi) => {
-      const ox = left + (mi % gridCols) * (mapW + 56);
-      const top = 50 + Math.floor(mi / gridCols) * (mapH + 62);
-      if (m.fixed !== null) {
-        const fixedText = spec.inputs.slice(0, lay.lead).map((name, k) => `${name} = ${(m.fixed >> (lay.lead - 1 - k)) & 1}`).join(", ");
-        pieces.push(`<text x="${ox + mapW / 2}" y="${top - 34}" text-anchor="middle" font-size="12" fill="var(--ink-2)" font-family="var(--mono)">${esc(fixedText)}</text>`);
-      }
-      pieces.push(`<text x="${ox - 8}" y="${top - 10}" text-anchor="end" font-size="11" fill="var(--ink-3)" font-family="var(--mono)">${esc(rowLabel || "")}\\${esc(colLabel)}</text>`);
-      m.cols.forEach((code, ci) => {
-        const t = lay.colVars ? code.toString(2).padStart(lay.colVars, "0") : "";
-        pieces.push(`<text x="${ox + ci * CELL + CELL / 2}" y="${top - 10}" text-anchor="middle" font-size="11" fill="var(--ink-2)" font-family="var(--mono)">${t}</text>`);
-      });
-      m.rows.forEach((code, ri) => {
-        const t = lay.rowVars ? code.toString(2).padStart(lay.rowVars, "0") : "";
-        pieces.push(`<text x="${ox - 10}" y="${top + ri * CELL + CELL / 2 + 4}" text-anchor="end" font-size="11" fill="var(--ink-2)" font-family="var(--mono)">${t}</text>`);
-        m.cols.forEach((_, ci) => {
-          const row = m.cell(ri, ci);
-          const v = L.cellValue(spec, out, row);
-          const fill = v === 1 ? "var(--high-soft)" : "var(--panel)";
-          const colour = v === 1 ? "var(--high)" : v === "x" ? "var(--select)" : "var(--ink-3)";
-          pieces.push(`<rect x="${ox + ci * CELL}" y="${top + ri * CELL}" width="${CELL}" height="${CELL}" fill="${fill}" stroke="var(--rule)"/>`);
-          pieces.push(`<text x="${ox + ci * CELL + CELL / 2}" y="${top + ri * CELL + CELL / 2 + 5}" text-anchor="middle" font-size="14" font-weight="600" fill="${colour}" font-family="var(--mono)">${v}</text>`);
-          pieces.push(`<text x="${ox + ci * CELL + 4}" y="${top + ri * CELL + 11}" font-size="8" fill="var(--ink-3)" font-family="var(--mono)">${row}</text>`);
-        });
-      });
-      terms.forEach((imp, ti) => {
-        const rowsHit = [];
-        const colsHit = [];
-        m.rows.forEach((_, ri) => {
-          m.cols.forEach((__, ci) => {
-            if (L.covers(imp, m.cell(ri, ci))) {
-              if (!rowsHit.includes(ri)) {
-                rowsHit.push(ri);
-              }
-              if (!colsHit.includes(ci)) {
-                colsHit.push(ci);
-              }
-            }
-          });
-        });
-        const inset = 3 + (ti % 4) * 2.5;
-        const colour = LOOP_COLOURS[ti % LOOP_COLOURS.length];
-        for (const [r0, r1] of L.cyclicRuns(rowsHit, m.rows.length)) {
-          for (const [c0, c1] of L.cyclicRuns(colsHit, m.cols.length)) {
-            const segsR = r1 >= r0 ? [[r0, r1]] : [[r0, m.rows.length - 1], [0, r1]];
-            const segsC = c1 >= c0 ? [[c0, c1]] : [[c0, m.cols.length - 1], [0, c1]];
-            for (const [a, b] of segsR) {
-              for (const [c, d] of segsC) {
-                pieces.push(`<rect x="${ox + c * CELL + inset}" y="${top + a * CELL + inset}" width="${(d - c + 1) * CELL - 2 * inset}" height="${(b - a + 1) * CELL - 2 * inset}" rx="12" fill="none" stroke="${colour}" stroke-width="2.4" opacity="0.9"/>`);
-              }
-            }
-          }
-        }
-      });
-    });
-    const W = left + gridCols * (mapW + 56);
-    const H = 50 + gridRows * (mapH + 62) - 50;
-    return fixVars(`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="K map of ${esc(out)}">${pieces.join("")}</svg>`);
+  // A product term as a pattern string like 1-0, one place per input and a dash where the input drops out
+  function termPattern(imp, n) {
+    let out = "";
+    for (let i = 0; i < n; i++) {
+      const b = 1 << (n - 1 - i);
+      out += imp[1] & b ? "-" : imp[0] & b ? "1" : "0";
+    }
+    return out;
   }
 
-  // The K map view for every output
+  // One analysis section with an uppercase title, a count and term boxes
+  function kmapSection(title, count, body, open) {
+    return `<details class="ka"${open ? " open" : ""}><summary><span class="ka-title">${esc(title)}</span><span class="count">${count}</span><svg class="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="ka-body">${body}</div></details>`;
+  }
+
+  // Term boxes, coloured like their loops when asked
+  function termBoxes(terms, spec, coloured) {
+    if (!terms.length) {
+      return "<span class=\"muted\">None</span>";
+    }
+    const colours = window.KMapView ? KMapView.colours : LOOP_COLOURS;
+    return `<div class="term-boxes">${terms.map((t, k) => {
+      const c = colours[k % colours.length];
+      const style = coloured ? ` style="color:${c};border-color:${c}66;background:${c}14"` : "";
+      return `<span class="term-box"${style} data-term="${k}" data-pattern="${termPattern(t, spec.inputs.length)}">${esc(L.termText(t, spec.inputs))}</span>`;
+    }).join("")}</div>`;
+  }
+
+  // The K map view, the map on the left and what it shows on the right
   function renderKmaps() {
     const view = $("view-kmap");
     const spec = S.spec;
     if (L.specProblems(spec).length) {
-      view.innerHTML = emptyState("No K-maps yet", L.specProblems(spec)[0]);
+      view.innerHTML = `<div class="split"><section class="kpanel">${emptyState("No K-map yet", L.specProblems(spec)[0])}</section></div>`;
       return;
     }
     const mini = S.minimize;
     const showAll = view.dataset.all === "1";
-    let html = `<div class="kmap-tools"><label class="check"><input type="checkbox" id="kmapAll" ${showAll ? "checked" : ""}> Show every prime implicant, not only the chosen cover</label>${mini ? "" : "<span class=\"muted\">Finding prime implicants</span>"}</div><div class="kmaps">`;
-    for (const o of spec.outputs) {
-      const m = mini ? mini[o] : null;
-      const terms = m ? (showAll ? m.primes : m.cover) : [];
-      const sop = terms.length ? terms.map((t, k) => `<span style="color:${LOOP_COLOURS[k % LOOP_COLOURS.length]}">${esc(L.termText(t, spec.inputs))}</span>`).join(" + ") : (L.cellValue(spec, o, 0) === 1 && (spec.on[o] || []).length === rowCount() ? "1" : "0");
-      const counts = m ? `${m.primes.length} prime implicants, ${m.cover.length} in the minimal cover` : "";
-      html += `<div class="kmap-card"><h2>${esc(o)}</h2>${kmapSvg(spec, o, m, showAll)}<div class="sop">${esc(o)} = ${sop}</div><div class="muted" style="font-size:12px;margin-top:4px">${counts}</div></div>`;
-    }
-    view.innerHTML = html + "</div>";
-    $("kmapAll").onchange = (e) => {
-      view.dataset.all = e.target.checked ? "1" : "0";
+    const o = spec.outputs.includes(view.dataset.out) ? view.dataset.out : spec.outputs[0];
+    const m = mini ? mini[o] : null;
+    const n = spec.inputs.length;
+    const pills = spec.outputs.length > 1 ? `<div class="out-pills">${spec.outputs.map((x) => `<button class="pill${x === o ? " on" : ""}" data-out="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "";
+    const minterms = spec.on[o] || [];
+    const dcs = spec.dc[o] || [];
+    const canonTerms = minterms.map((r) => [r, 0]);
+    const canon = `<div class="ka-sub">&Sigma;m(${minterms.join(", ")})${dcs.length ? ` + d(${dcs.join(", ")})` : ""}</div>${n <= 4 ? termBoxes(canonTerms, spec, false) : ""}`;
+    const sections = m
+      ? kmapSection("Canonical form (SOP)", minterms.length, canon, false) +
+        kmapSection("Minimal expression", m.cover.length, termBoxes(m.cover, spec, true), true) +
+        kmapSection("Prime implicants", m.primes.length, termBoxes(m.primes, spec, false), false)
+      : "<p class=\"muted\">Finding prime implicants</p>";
+    const fsIcon = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3\"/><path d=\"M21 8V5a2 2 0 0 0-2-2h-3\"/><path d=\"M3 16v3a2 2 0 0 0 2 2h3\"/><path d=\"M16 21h3a2 2 0 0 0 2-2v-3\"/></svg>";
+    const wasFull = Boolean(view.querySelector(".kmap-panel-fullscreen"));
+    view.innerHTML = `<div class="split kmap-split">
+      <section class="kpanel kmap-panel${wasFull ? " kmap-panel-fullscreen" : ""}">${pills}
+        <div id="kmap-visual-wrapper"><div id="kmap-grid-container"></div><svg id="kmap-svg-overlay"></svg>
+          <div id="kmap-wrap-container"><div id="kmap-wrap-surface"></div><svg id="kmap-wrap-svg-overlay"></svg></div>
+          <div id="kmap-3d-container"></div></div>
+        <div class="kmap-controls">
+          <button class="kmap-fs-btn${showAll ? " active" : ""}" id="kmapAll" title="Show every prime implicant, not only the chosen cover"><span>ALL</span></button>
+          <button class="kmap-fs-btn" id="kmapMode" title="Switch view"><span>WRP</span></button>
+          <button class="kmap-fs-btn" id="kmapFs" title="Fullscreen">${fsIcon}</button>
+        </div></section>
+      <section class="kpanel"><div class="kp-head"><h2>Karnaugh Map</h2><button class="qmark" data-help="kmap_panel" aria-label="What is this?">?</button></div><div class="ka-board">${sections}</div></section></div>`;
+    const terms = m ? (showAll ? m.primes : m.cover) : [];
+    const k = spec.outputs.indexOf(o);
+    KMapView.render({
+      variables: spec.inputs,
+      minterms,
+      dontCares: dcs,
+      solution: terms.map((t) => termPattern(t, n)),
+      onCell: (r) => setCell(r, k, cycle(L.cellValue(S.spec, o, r))),
+    });
+    const modeBtn = $("kmapMode");
+    const syncMode = () => {
+      modeBtn.innerHTML = `<span>${KMapView.modeLabel()}</span>`;
+      modeBtn.classList.toggle("active", KMapView.mode !== "normal");
+      modeBtn.title = KMapView.mode === "normal" ? `Switch to ${n <= 4 ? "wrap" : "3D"} view` : "Switch to the flat view";
+    };
+    syncMode();
+    modeBtn.onclick = () => {
+      KMapView.toggle();
+      syncMode();
+    };
+    $("kmapFs").onclick = () => {
+      view.querySelector(".kmap-panel").classList.toggle("kmap-panel-fullscreen");
+      requestAnimationFrame(() => KMapView.refit());
+    };
+    $("kmapAll").onclick = () => {
+      view.dataset.all = showAll ? "0" : "1";
       renderKmaps();
     };
+    view.querySelectorAll("[data-out]").forEach((b) => {
+      b.onclick = () => {
+        view.dataset.out = b.dataset.out;
+        renderKmaps();
+      };
+    });
+    view.querySelectorAll(".ka .term-box[data-pattern]").forEach((b) => {
+      b.onmouseenter = () => KMapView.hover(b.dataset.pattern);
+      b.onmouseleave = () => KMapView.hover(null);
+    });
   }
 
   // A small line chart as SVG
@@ -1231,15 +1454,68 @@
       <circle cx="${x(values.length - 1)}" cy="${y(values[values.length - 1])}" r="3.2" fill="var(--high)"/></svg>`);
   }
 
+  // A local search run, every layout it tried in grey and the best so far as a green step line that only goes down
+  function searchChart(values, label) {
+    if (!values || values.length < 2) {
+      return "";
+    }
+    const best = [];
+    values.forEach((v, i) => best.push(i ? Math.min(best[i - 1], v) : v));
+    const start = values[0];
+    const low = best[best.length - 1];
+    const at = values.indexOf(low);
+    const W = 600;
+    const H = 150;
+    const pad = { l: 52, r: 12, t: 12, b: 26 };
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    const span = hi - lo || 1;
+    const x = (i) => pad.l + (i / (values.length - 1)) * (W - pad.l - pad.r);
+    const y = (v) => pad.t + (1 - (v - lo) / span) * (H - pad.t - pad.b);
+    const tried = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    let steps = `M${x(0).toFixed(1)},${y(best[0]).toFixed(1)}`;
+    for (let i = 1; i < best.length; i++) {
+      steps += ` H${x(i).toFixed(1)} V${y(best[i]).toFixed(1)}`;
+    }
+    const saved = start - low;
+    const head = saved > 1e-9
+      ? `<div class="sc-head"><span class="sc-big good">&minus;${pkr(saved)} PKR</span><span>The best layout was found at step ${at + 1} of ${values.length}, ${((100 * saved) / start).toFixed(1)} percent cheaper than the start.</span></div>`
+      : `<div class="sc-head"><span class="sc-big">${pkr(start)} PKR</span><span>The starting layout was already the cheapest of the ${values.length} it tried, so it was kept.</span></div>`;
+    return head + fixVars(`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+      <line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="var(--rule)"/>
+      <text x="${pad.l - 6}" y="${pad.t + 4}" text-anchor="end" font-size="10" fill="var(--ink-3)">${hi.toFixed(1)}</text>
+      <text x="${pad.l - 6}" y="${H - pad.b + 3}" text-anchor="end" font-size="10" fill="var(--ink-3)">${lo.toFixed(1)}</text>
+      <polyline points="${tried}" fill="none" stroke="var(--low)" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.8"/>
+      <path d="${steps}" fill="none" stroke="var(--high)" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="${x(at)}" cy="${y(low)}" r="4" fill="var(--high)"/>
+      <text x="${pad.l}" y="${H - 6}" font-size="10" fill="var(--ink-3)"><tspan fill="var(--high)">&#9632;</tspan> best so far &#160; <tspan fill="var(--low)">&#9632;</tspan> layouts tried, worse ones on purpose to escape dead ends</text>
+      <text x="${W - pad.r}" y="${H - 6}" text-anchor="end" font-size="10" fill="var(--ink-3)">${esc(label)}</text></svg>`);
+  }
+
   // Short text for a chip bill like 1 x 7400, 1 x 7486
   function billText(bill) {
     const parts = Object.keys(bill).sort().map((p) => `${bill[p]} x ${p}`);
     return parts.length ? parts.join(", ") : "no chips";
   }
 
-  // One step of the search story
-  function stageRow(num, title, what, body) {
-    return `<div class="stage-row"><div class="rail"><i>${num}</i></div><div class="body"><h2>${esc(title)}</h2><div class="what">${what}</div>${body}</div></div>`;
+  // Small line icons for each stage of the search story
+  const STAGE_ICONS = {
+    minimise: "<path d=\"M4 6h16M7 12h10M10 18h4\"/>",
+    gates: "<path d=\"M3 9h4M3 15h4M17 12h4\"/><path d=\"M7 6h5a6 6 0 0 1 0 12H7z\"/>",
+    astar: "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6\"/>",
+    cgp: "<path d=\"M6 3c0 6 12 6 12 12M18 3c0 6-12 6-12 12M6 21h12M7 8h10M7 16h10\"/>",
+    place: "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3\"/>",
+    wire: "<path d=\"M4 18c4 0 4-12 8-12s4 12 8 12\"/><circle cx=\"4\" cy=\"18\" r=\"1.5\"/><circle cx=\"20\" cy=\"18\" r=\"1.5\"/>",
+    verify: "<path d=\"M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z\"/><path d=\"M8.5 12l2.5 2.5 4.5-5\"/>",
+    fail: "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 9l6 6M15 9l-6 6\"/>",
+    time: "<circle cx=\"12\" cy=\"13\" r=\"8\"/><path d=\"M12 9v4l2.5 2.5M9 2h6\"/>",
+  };
+
+  // One step of the search story, a node on the timeline and a panel with what happened
+  function stageRow(num, title, what, body, icon, time, state) {
+    const svg = `<svg viewBox="0 0 24 24">${STAGE_ICONS[icon] || ""}</svg>`;
+    const chip = time ? `<span class="st-time">${esc(time)}</span>` : "";
+    return `<section class="stage-row${state ? ` ${state}` : ""}" id="stage-${num}"><div class="st-rail"><i>${svg}</i></div><div class="body"><div class="st-head"><span class="st-num">Step ${num}</span><h2>${esc(title)}</h2>${chip}</div><div class="what">${what}</div>${body}</div></section>`;
   }
 
   // Numbers in a row with small labels
@@ -1252,21 +1528,27 @@
     const view = $("view-search");
     const r = S.result;
     if (!r) {
-      view.innerHTML = emptyState("Nothing to explain yet", "Solve a circuit and this page walks through every stage of the search.");
+      view.innerHTML = emptyState("Nothing to explain yet", "Press Build circuit and this page walks through every stage of the search.");
       return;
     }
     const st = r.stats;
     const t = r.trace || {};
     const spec = r.spec;
     let k = 1;
-    let html = "<div class=\"search-flow\">";
+    const primes = Object.values(r.minimize).reduce((a, m) => a + m.primes.length, 0);
+    const tried = (t.candidates || []).length;
+    const stages = ["Minimise", "Gates", ...(t.astar ? ["A*"] : []), ...(t.cgp_history && t.cgp_history.length ? ["Evolve"] : []), "Place", "Wire", r.verified ? "Verified" : "Check", "Time"];
+    const hero = `<div class="sf-hero"><div class="sf-title"><div class="sf-price">${pkr(r.cost.total)}<small>PKR</small></div><p>${r.verified ? "Verified on every input" : "Not verified"}, found in <b>${secs(r.seconds)}</b> from ${spec.inputs.length} inputs and ${spec.outputs.length} output${spec.outputs.length > 1 ? "s" : ""}</p></div>
+      <div class="sf-stats">${[[primes, "prime implicants"], [tried || 1, "circuits weighed"], [r.chips.length, "chips"], [r.wires.length, "wires"]].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join("")}</div></div>
+      <nav class="sf-steps">${stages.map((x, i) => `<a href="#stage-${i + 1}" data-jump="stage-${i + 1}"><i>${i + 1}</i>${esc(x)}</a>`).join("<span class=\"sf-arrow\"></span>")}</nav>`;
+    let html = `${hero}<div class="search-flow">`;
     const mini = Object.keys(r.minimize).map((o) => {
       const m = r.minimize[o];
       const sop = m.cover.length ? m.cover.map((x) => L.termText(x, spec.inputs)).join(" + ") : "0";
       return `<tr><td class="mono">${esc(o)}</td><td class="num">${m.primes.length}</td><td class="num">${m.cover.length}</td><td class="mono">${esc(sop)}</td></tr>`;
     }).join("");
     html += stageRow(k++, "Minimise each output", "Quine-McCluskey finds every prime implicant, then Petrick's method picks the smallest cover, essential primes first.",
-      `<table class="data"><thead><tr><th>Output</th><th class="num">Primes</th><th class="num">Cover</th><th>Minimal sum of products</th></tr></thead><tbody>${mini}</tbody></table>`);
+      `<table class="data"><thead><tr><th>Output</th><th class="num">Primes</th><th class="num">Cover</th><th>Minimal sum of products</th></tr></thead><tbody>${mini}</tbody></table>`, "minimise");
     const cands = t.candidates || [];
     if (cands.length) {
       const maxCost = Math.max(...cands.map((c) => c.chip_cost), 1);
@@ -1274,35 +1556,37 @@
       const what = r.options.gates === "best"
         ? "Every method proposes a circuit. Candidates are built from the cheapest chips up, and branch and bound skips any whose chips alone cost more than the best full build so far."
         : `The ${esc(METHOD_NAMES[r.options.gates] || r.options.gates)} method chose the gates on its own.`;
-      html += stageRow(k++, "Choose the gates", what, `<table class="data"><thead><tr><th>Made by</th><th class="num">Gates</th><th>Chips</th><th class="num">Chip cost</th><th></th><th>Outcome</th></tr></thead><tbody>${rows}</tbody></table>`);
+      html += stageRow(k++, "Choose the gates", what, `<table class="data"><thead><tr><th>Made by</th><th class="num">Gates</th><th>Chips</th><th class="num">Chip cost</th><th></th><th>Outcome</th></tr></thead><tbody>${rows}</tbody></table>`, "gates");
     }
     if (t.astar) {
       const a = t.astar;
       html += stageRow(k++, "A* over gate networks", "Adds one gate at a time. The cost so far is the chip price, the heuristic counts gates still needed and never overestimates, so the first finished circuit has the lowest chip cost.",
-        numbers([[a.expanded.toLocaleString(), "states expanded"], [a.generated.toLocaleString(), "states generated"], [a.max_frontier.toLocaleString(), "largest frontier"], [secs(a.seconds), "time"], [a.proven ? "yes" : "no", "search finished, cost proven"]]));
+        numbers([[a.expanded.toLocaleString(), "states expanded"], [a.generated.toLocaleString(), "states generated"], [a.max_frontier.toLocaleString(), "largest frontier"], [secs(a.seconds), "time"], [a.proven ? "yes" : "no", "search finished, cost proven"]]), "astar", secs(a.seconds));
     }
     if (t.cgp_history && t.cgp_history.length) {
       const h = t.cgp_history;
       html += stageRow(k++, "Cartesian genetic programming", `A (1 + 4) evolution strategy mutates the best circuit and keeps any child that is correct and no dearer. Chip cost went from ${pkr(h[0])} to ${pkr(h[h.length - 1])} PKR.`,
-        lineChart(h, "best chip cost, every 100 generations"));
+        Math.min(...h) === Math.max(...h)
+          ? `<div class="flat-note"><b>${pkr(h[0])} PKR</b><span>The circuit it started from was already the cheapest it could find, so ${count(h.length * 100, "generation", "generations")} of mutations found nothing better. This is common when A* or the minimised SOP has already reached the lowest chip cost.</span></div>`
+          : lineChart(h, "best chip cost, every 100 generations"), "cgp", st.seconds_cgp !== undefined ? secs(st.seconds_cgp) : "");
     }
     html += stageRow(k++, "Place the chips", "Backtracking with the minimum remaining values rule and forward checking puts each gate in a chip slot, then the chip order with the shortest signals is chosen.",
-      numbers([[r.chips.length, "chips"], [st.place_nodes !== undefined ? st.place_nodes : "", "search nodes"], [st.place_backtracks !== undefined ? st.place_backtracks : "", "backtracks"], [r.slots.filter((s) => s.morphed).length, "spare slots used as NOT"]]));
+      numbers([[r.chips.length, "chips"], [st.place_nodes !== undefined ? st.place_nodes : "", "search nodes"], [st.place_backtracks !== undefined ? st.place_backtracks : "", "backtracks"], [r.slots.filter((s) => s.morphed).length, "spare slots used as NOT"]]), "place");
     const length = r.wires.reduce((s, w) => s + w.length, 0);
-    const wireText = r.history && r.history.length > 1 ? lineChart(r.history, `cost with straight wires, each ${esc(r.options.improve)} step`) : "";
+    const wireText = r.history && r.history.length > 1 ? searchChart(r.history, `${esc(r.options.improve)} steps, straight wire cost`) : "";
     html += stageRow(k++, "Wire the board", `Kruskal's minimum spanning tree joins each net with at most five holes per strip, A* routes each wire over free holes${r.options.improve !== "none" ? `, then ${esc({ hc: "hill climbing", sa: "simulated annealing", tabu: "tabu search" }[r.options.improve] || r.options.improve)} moves chips and gates to shorten the wires` : ""}.`,
-      numbers([[r.wires.length, "wires"], [length, "holes of wire"], [pkr(r.cost.wires), "PKR of wire"]]) + wireText);
+      numbers([[r.wires.length, "wires"], [length, "holes of wire"], [pkr(r.cost.wires), "PKR of wire"]]) + wireText, "wire", st.seconds_build !== undefined ? secs(st.seconds_build) : "");
     const checks = r.verified
       ? "<p>Union-find joins the strips each wire connects, every net has exactly one driver, Kahn's algorithm orders the gates, and a bit-parallel simulation of the physical board matches the spec on every row.</p>"
       : `<p class="msg err">${r.problems.map(esc).join("<br>")}</p>`;
-    html += stageRow(k++, r.verified ? "Verified on the board" : "Verification failed", "The check looks only at the physical build, never at the logic circuit.", checks);
+    html += stageRow(k++, r.verified ? "Verified on the board" : "Verification failed", "The check looks only at the physical build, never at the logic circuit.", checks, r.verified ? "verify" : "fail", "", r.verified ? "ok" : "bad");
     html += stageRow(k++, "Time", "Where the time went.", numbers([
       [secs(r.seconds), "total"],
       ...(st.seconds_astar !== undefined ? [[secs(st.seconds_astar), "A*"]] : []),
       ...(st.seconds_cgp !== undefined ? [[secs(st.seconds_cgp), "genetic programming"]] : []),
       ...(st.seconds_build !== undefined ? [[secs(st.seconds_build), "place, wire, improve"]] : []),
       [r.engine === "cpp" ? "C++" : "Python", "engine"],
-    ]));
+    ]), "time", secs(r.seconds));
     view.innerHTML = html + "</div>";
   }
 
@@ -1311,27 +1595,31 @@
     const view = $("view-guide");
     const r = S.result;
     if (!r) {
-      view.innerHTML = emptyState("No build guide yet", "Solve a circuit to get step by step build instructions.");
+      view.innerHTML = emptyState("No steps yet", "Press Build circuit to get step by step wiring instructions.");
       return;
     }
     const steps = L.guideSteps(r);
     S.guideStep = Math.min(S.guideStep, steps.length - 1);
     const cur = steps[S.guideStep];
-    const done = S.guideDone.size;
-    const list = steps.map((s, i) => `<li class="${i === S.guideStep ? "cur" : ""}${S.guideDone.has(i) ? " done" : ""}" data-step="${i}"><input type="checkbox" data-done="${i}" ${S.guideDone.has(i) ? "checked" : ""} aria-label="Step ${i + 1} done"><span class="n">${i + 1}</span><span class="txt">${esc(s.text)}</span></li>`).join("");
+    const kind = cur.kind === "chip" ? "Place chip" : cur.kind === "wire" ? "Wire" : "Step";
     const opt = { labels: true, highlight: cur.holes, focusChip: cur.kind === "chip" ? cur.chip : null, focusWire: cur.kind === "wire" ? cur.wire : null };
     view.innerHTML = `<div class="guide"><div class="guide-board"><div class="svg-host" id="guideHost">${boardSvg(r, opt)}</div></div>
-      <div class="guide-now"><span class="mono muted">${S.guideStep + 1}/${steps.length}</span><span class="txt">${esc(cur.text)}</span><button class="btn small" data-move="-1">Back</button><button class="btn small primary" data-move="1">Done, next</button></div>
-      <div class="guide-list"><div class="guide-head"><b>${done} of ${steps.length} steps done</b><div class="bar"><span style="width:${(100 * done) / steps.length}%"></span></div></div><ol class="steps" id="guideSteps">${list}</ol></div></div>`;
+      <div class="guide-now"><span class="gn-num">${S.guideStep + 1}<small>/${steps.length}</small></span><div class="gn-text"><span class="gn-kind">${kind}</span><span class="txt">${esc(cur.text)}</span></div><button class="btn small" data-move="-1" ${S.guideStep === 0 ? "disabled" : ""}>Back</button><button class="btn small primary" data-move="1">${S.guideStep === steps.length - 1 ? "Finish" : "Done, next"}</button></div></div>`;
     const svg = $("guideHost").querySelector("svg");
     if (cur.kind === "wire") {
       svg.classList.add("has-focus");
     }
     panZoom($("guideHost"), "guide");
-    const li = view.querySelector("li.cur");
-    if (li) {
-      li.scrollIntoView({ block: "nearest" });
-    }
+    renderInspector();
+  }
+
+  // Every build step as a checklist for the right panel, the current one marked
+  function guideCard(r) {
+    const steps = L.guideSteps(r);
+    const done = S.guideDone.size;
+    const list = steps.map((s, i) => `<li class="${i === S.guideStep ? "cur" : ""}${S.guideDone.has(i) ? " done" : ""}" data-gstep="${i}"><input type="checkbox" data-done="${i}" ${S.guideDone.has(i) ? "checked" : ""} aria-label="Step ${i + 1} done"><span class="n">${i + 1}</span><span class="txt">${esc(s.text)}</span></li>`).join("");
+    return `<div class="card side gsteps"><div class="card-head"><h2>Build steps</h2><span class="count">${done}/${steps.length}</span></div>
+      <div class="gbar"><span style="width:${(100 * done) / steps.length}%"></span></div><ol class="steps" id="guideSteps">${list}</ol></div>`;
   }
 
   // Move through the build steps, marking the one left as done when going forward
@@ -1351,7 +1639,7 @@
   function renderCompare() {
     const view = $("view-compare");
     const picks = view.dataset.picks ? view.dataset.picks.split(",") : ["canonical", "sop", "formula", "astar", "best"];
-    const checks = ["canonical", "sop", "formula", "astar", "ucs", "greedy", "cgp", "best"].map((m) => `<label><input type="checkbox" data-m="${m}" ${picks.includes(m) ? "checked" : ""}> ${esc(METHOD_NAMES[m])}</label>`).join("");
+    const checks = ["canonical", "sop", "formula", "astar", "ucs", "greedy", "cgp", "best"].map((m) => `<label class="mchip"><input type="checkbox" data-m="${m}" ${picks.includes(m) ? "checked" : ""}>${esc(METHOD_NAMES[m])}</label>`).join("");
     let table = "";
     const runs = S.compare.filter((x) => x.key === specKey(S.spec));
     if (runs.length) {
@@ -1363,7 +1651,7 @@
           ? `<tr class="${x.r.cost.total === best ? "win" : ""}" data-run="${S.compare.indexOf(x)}" style="cursor:pointer"><td>${esc(METHOD_NAMES[x.method])}</td><td class="num">${x.r.circuit.gates.length}</td><td class="num">${x.r.chips.length}</td><td class="num">${x.r.wires.length}</td><td class="num">${pkr(x.r.cost.total)}</td><td><div class="bar" style="width:${(100 * x.r.cost.total) / maxCost}%"></div></td><td>${x.r.verified ? "<span class=\"tag best\">verified</span>" : "<span class=\"tag\">not verified</span>"}${x.r.proven ? "<span class=\"tag\">proven</span>" : ""}</td><td class="num">${secs(x.r.seconds)}</td></tr>`
           : `<tr data-i="${i}"><td>${esc(METHOD_NAMES[x.method])}</td><td colspan="7" class="muted">${esc(x.error || "running")}</td></tr>`).join("") + "</tbody></table><p class=\"hint\">Click a row to open that build.</p>";
     }
-    view.innerHTML = `<div class="compare-tools">${checks}<select id="cmpTime" aria-label="Time per method"><option value="5">5 s each</option><option value="20">20 s each</option></select><button class="btn primary" id="cmpRun">Run comparison</button></div>${table || emptyState("Compare gate methods", "Pick methods and run them on the current function, for example canonical against best.").replace("class=\"empty\"", "class=\"empty\" style=\"position:static;padding-top:60px\"")}`;
+    view.innerHTML = `<div class="cmp-bar"><div class="cmp-top"><span class="k">Methods to compare</span><span class="hint-s">Pick any, each one builds the circuit its own way</span></div><div class="cmp-methods">${checks}</div><div class="cmp-run"><span class="hint-s">How hard each one looks</span><select id="cmpTime" aria-label="Time per method"><option value="5">Quick, about 10 to 40 s each</option><option value="20">Balanced, about 30 to 70 s each</option></select><button class="btn primary" id="cmpRun">Run comparison</button></div></div>${table || emptyState("Compare gate methods", "Pick methods and run them on the current function, for example canonical against best.").replace("class=\"empty\"", "class=\"empty\" style=\"position:static;padding-top:60px\"")}`;
   }
 
   // Run every picked method one after the other
@@ -1419,10 +1707,10 @@
   // What the solver does in order, and the share of the time each part takes
   function stagesFor(gates) {
     if (gates === "best") {
-      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.42], ["Evolve with genetic programming", 0.72], ["Place, wire and improve each candidate", 0.98], ["Verify on the simulated board", 1]];
+      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.2], ["Evolve with genetic programming", 0.35], ["Place, route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
     }
     const search = ["astar", "ucs", "greedy", "cgp"].includes(gates);
-    return [[`Choose gates, ${METHOD_NAMES[gates]}`, search ? 0.9 : 0.1], ["Place with backtracking", search ? 0.94 : 0.4], ["Wire with spanning trees and A* routing", search ? 0.98 : 0.8], ["Verify on the simulated board", 1]];
+    return [[`Choose gates, ${METHOD_NAMES[gates]}`, search ? 0.5 : 0.05], ["Place with backtracking", search ? 0.55 : 0.1], ["Route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
   }
 
   // Solve the current spec with the chosen method
@@ -1441,10 +1729,11 @@
     const started = performance.now();
     const stages = stagesFor(gates);
     const quick = ["sop", "canonical", "formula"].includes(gates);
-    const budget = quick ? 3 : seconds;
+    // Routing on a crowded board often runs past the search time, so the bar plans for about twice as long
+    const budget = quick ? 6 : seconds * 2.2;
     $("solving").classList.remove("hidden");
-    $("solvingTitle").textContent = `Solving ${S.spec.name}`;
-    $("solvingSub").textContent = `${METHOD_NAMES[gates]}, up to ${seconds} s on the ${S.info && S.info.engine === "cpp" ? "C++" : "Python"} engine`;
+    $("solvingTitle").textContent = `Building ${S.spec.name}`;
+    $("solvingSub").textContent = quick ? "Placing and routing the wires, usually 10 to 40 seconds" : `Searching gates for ${seconds} s, then placing and routing the wires, ${{ 5: "about 10 to 40 s", 20: "about 30 to 70 s", 60: "about 1 to 2 min" }[seconds] || "a while"} in all`;
     const tick = () => {
       const f = Math.min(0.99, (performance.now() - started) / 1000 / budget);
       $("progressBar").style.width = `${f * 100}%`;
@@ -1457,12 +1746,14 @@
     };
     tick();
     S.solving = { controller, timer: setInterval(tick, 200) };
+    renderButtons();
     status(`Solving ${S.spec.name}`);
     try {
       const { status: code, data } = await call("POST", `/api/solve?${query(gates, seconds)}`, solveBody(), controller.signal);
       if (code === 200) {
         S.libraryId = S.libraryId && S.library.find((x) => x.id === S.libraryId && specKey(x.spec) === specKey(S.spec)) ? S.libraryId : null;
         showResult(data, false);
+        celebrate(data);
         status(`Solved ${data.spec.name} in ${secs(data.seconds)}, ${count(data.chips.length, "chip", "chips")}, ${data.wires.length} wires, ${pkr(data.cost.total)} PKR${data.proven ? ", chip cost proven lowest" : ""}`);
         if (S.view === "kmap" || S.view === "compare") {
           setView("board");
@@ -1483,7 +1774,17 @@
       S.solving = null;
       $("solving").classList.add("hidden");
       $("progressBar").style.width = "0";
+      renderButtons();
     }
+  }
+
+  // A short happy moment when a fresh build arrives
+  function celebrate(r) {
+    const stage = $("stage");
+    stage.classList.remove("reveal");
+    void stage.offsetWidth;
+    stage.classList.add("reveal");
+    toast(r.verified ? "Ready, checked on every input" : "Built, but the check found a problem", !r.verified);
   }
 
   // Make a result the one on show
@@ -1495,6 +1796,7 @@
     S.guideDone = new Set();
     S.minimize = r.minimize;
     S.boxes = {};
+    $("app").classList.remove("landing");
     renderAll();
   }
 
@@ -1504,50 +1806,119 @@
     const r = S.result;
     if (!r) {
       const spec = S.spec;
-      box.innerHTML = `<div class="summary"><div class="price muted">No build</div><p class="muted" style="margin-top:6px">Press Solve to find the cheapest verified build of <span class="mono">${esc(spec.name)}</span> on one 830 point breadboard.</p></div>
-        <div class="ins-sec"><h2>Specification</h2><dl class="kv"><dt>Inputs</dt><dd>${esc(spec.inputs.join(" ")) || "none"}</dd><dt>Outputs</dt><dd>${esc(spec.outputs.join(" ")) || "none"}</dd><dt>Rows</dt><dd>${spec.inputs.length <= L.MAX_INPUTS ? rowCount() : "too many"}</dd></dl></div>
-        <div class="ins-sec"><h2>Export</h2><div class="exports"><button class="btn" data-export="circuit">Circuit file</button></div></div>`;
+      box.innerHTML = `<div class="card side"><div class="card-head"><h2>Result</h2></div><p class="muted">Type a function above and press Build. The price, the shopping list and the check of every input appear here.</p></div>`;
+      return;
+    }
+    if (S.view === "guide") {
+      box.innerHTML = guideCard(r);
+      const li = box.querySelector("li.cur");
+      if (li) {
+        li.scrollIntoView({ block: "nearest" });
+      }
       return;
     }
     const length = r.wires.reduce((s, w) => s + w.length, 0);
     const stale = isStale();
     const badges = [
-      r.verified ? "<span class=\"badge good\">Verified on the board</span>" : "<span class=\"badge bad\">Not verified</span>",
-      r.proven ? "<span class=\"badge good\">Cheapest chips proven</span>" : "",
-      S.fromCache ? "<span class=\"badge cache\">Saved build</span>" : "",
-      stale ? "<span class=\"badge bad\">Out of date, solve again</span>" : "",
+      r.verified ? "<span class=\"badge good\">Checked on every input</span>" : "<span class=\"badge bad\">Not verified</span>",
+      r.proven ? "<span class=\"badge\">Fewest chips possible</span>" : "",
+      S.fromCache ? "<span class=\"badge\">Saved build</span>" : "",
     ].join("");
     const total = r.cost.total || 1;
-    const parts = [["Chips", r.cost.chips, "var(--ink)"], ["Wires", r.cost.wires, "var(--ink-3)"], ["Failure risk", r.cost.risk, "var(--select)"]].filter((x) => x[1] > 0);
+    const parts = [["Chips", r.cost.chips, "var(--accent)"], ["Wires", r.cost.wires, "var(--ink-3)"], ["Failure risk", r.cost.risk, "var(--select)"]].filter((x) => x[1] > 0);
     const bar = parts.map(([, v, c]) => `<span style="width:${(100 * v) / total}%;background:${c}"></span>`).join("");
     const legend = parts.map(([l, v, c]) => `<i style="background:${c}"></i><span>${l}</span><b>${pkr(v)}</b>`).join("");
     const bom = r.bill.map((b) => `<tr><td class="mono">${esc(b.part)}</td><td>${esc(b.kind)}</td><td class="num">${b.count}</td><td class="num">${pkr(b.price)}</td><td class="num">${pkr(b.count * b.price)}</td></tr>`).join("");
-    let sel = "<p class=\"muted\">Click a chip or a wire on the board.</p>";
-    if (S.pinned && S.pinned.kind === "chip" && r.chips[S.pinned.index]) {
-      const ci = S.pinned.index;
-      const pins = chipPins(r, ci);
-      const rows = [];
-      for (let p = 1; p <= 14; p++) {
-        rows.push(`<dt>pin ${p}</dt><dd>${esc(pins[p] || "unused, tied to GND")}</dd>`);
-      }
-      const slots = r.slots.filter((s) => s.chip === ci).map((s) => `<div>slot ${s.slot + 1}${s.morphed ? ", used as NOT" : ""}, <span class="mono">${esc(driverText(r, r.signals[r.circuit.n_inputs + s.gate].name))}</span></div>`).join("");
-      sel = `<div class="sel-card"><div class="title">${esc(r.chips[ci].part)} #${ci + 1}, ${esc(r.chips[ci].kind)}</div><p>Pin 1 in hole <span class="mono">${esc(L.holeName(L.pinHole(r.chips[ci].col, 1)))}</span></p>${slots}<dl class="kv" style="margin-top:8px">${rows.join("")}</dl></div>`;
-    } else if (S.pinned && S.pinned.kind === "wire" && r.wires[S.pinned.index]) {
-      const w = r.wires[S.pinned.index];
-      sel = `<div class="sel-card"><div class="title">Wire on net <span class="mono">${esc(w.net)}</span></div><dl class="kv"><dt>From</dt><dd>${esc(L.holeName(w.a))}</dd><dt>To</dt><dd>${esc(L.holeName(w.b))}</dd><dt>Length</dt><dd>${w.length} holes</dd><dt>Signal</dt><dd>${esc(driverText(r, w.net))}</dd><dt>Row ${S.row}</dt><dd>${L.netValue(r, w.net, S.row)}</dd></dl></div>`;
-    }
-    box.innerHTML = `<div class="summary"><div class="price">${pkr(r.cost.total)}<small>PKR</small></div>
-      <div class="facts"><span>${count(r.chips.length, "chip", "chips")}</span><span>${count(r.circuit.gates.length, "gate", "gates")}</span><span>${r.wires.length} wires</span><span>${length} holes</span></div>
-      <div class="badges">${badges}</div></div>
-      <div class="ins-sec"><h2>Cost</h2><div class="costbar">${bar}</div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
-      <div class="ins-sec"><h2>Parts to buy<button class="btn ghost small" data-export="bom">CSV</button></h2><table class="bom"><thead><tr><th>Part</th><th>Gates</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead><tbody>${bom}<tr><td>Jumper</td><td>wire</td><td class="num">${r.wires.length}</td><td></td><td class="num">${pkr(r.cost.wires)}</td></tr></tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${pkr(r.cost.total)}</td></tr></tfoot></table>
+    const sel = selectedCard(r);
+    const lead = stale ? "<div class=\"stale-note\"><b>You changed the function</b><span>This board is for the old one.</span><button class=\"btn primary wide\" data-act=\"solve\">Build again</button></div>" : "";
+    box.innerHTML = `<div class="card side summary${stale ? " stale" : ""}"><div class="card-head"><h2>Result</h2><button class="qmark" data-help="result" aria-label="What is this?">?</button></div><div class="price">${pkr(r.cost.total)}<small>PKR</small></div>
+      <p class="facts">${count(r.chips.length, "chip", "chips")}, ${count(r.circuit.gates.length, "gate", "gates")}, ${r.wires.length} wires</p>
+      <div class="badges">${badges}</div>${lead}</div>
+      ${sel}
+      <div class="card side"><div class="card-head"><h2>Cost</h2><span class="count">${pkr(r.cost.total)}</span></div><div class="costbar">${bar}</div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
+      <div class="card side"><div class="card-head"><h2>Shopping list</h2><span class="count">${r.chips.length + r.wires.length}</span><button class="mini" data-export="bom">CSV</button></div><table class="bom"><thead><tr><th>Part</th><th>Gates</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead><tbody>${bom}<tr><td>Jumper</td><td>wire</td><td class="num">${r.wires.length}</td><td></td><td class="num">${pkr(r.cost.wires)}</td></tr></tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${pkr(r.cost.total)}</td></tr></tfoot></table>
       <p class="hint" style="margin-top:8px">Plus ${count(r.spec.inputs.length, "switch", "switches")}, ${count(r.spec.outputs.length, "LED", "LEDs")} and ${count(r.spec.outputs.length, "resistor", "resistors")} of 330 ohm.</p></div>
-      <div class="ins-sec"><h2>Selection</h2>${sel}</div>
-      <div class="ins-sec"><h2>Export</h2><div class="exports">
+      <div class="card side"><div class="card-head"><h2>Download</h2><span class="count">6</span></div><div class="exports">
         <button class="btn" data-export="circuit">Circuit file</button><button class="btn" data-export="guide">guide.txt</button>
         <button class="btn" data-export="svg">board.svg</button><button class="btn" data-export="stats">stats.txt</button>
         <button class="btn" data-export="bom">Parts CSV</button><button class="btn" data-export="json">Result JSON</button></div></div>
-      <div class="ins-sec"><h2>Run</h2><dl class="kv"><dt>Method</dt><dd>${esc(METHOD_NAMES[r.options.gates] || r.options.gates)}</dd><dt>Improve</dt><dd>${esc(r.options.improve)}</dd><dt>Cost</dt><dd>${esc(r.options.mode)}</dd><dt>Limit</dt><dd>${r.options.time} s, seed ${r.options.seed}</dd><dt>Took</dt><dd>${secs(r.seconds)}, ${r.engine === "cpp" ? "C++" : "Python"} engine</dd></dl></div>`;
+      <div class="card side"><div class="card-head"><h2>Run details</h2></div><dl class="kv"><dt>Method</dt><dd>${esc(METHOD_NAMES[r.options.gates] || r.options.gates)}</dd><dt>Improve</dt><dd>${esc(r.options.improve)}</dd><dt>Cost</dt><dd>${esc(r.options.mode)}</dd><dt>Limit</dt><dd>${r.options.time} s, seed ${r.options.seed}</dd><dt>Took</dt><dd>${secs(r.seconds)}, ${r.engine === "cpp" ? "C++" : "Python"} engine</dd></dl></div>`;
+  }
+
+  // The picked chip drawn as a little DIP with what sits on every pin, or the picked wire end to end
+  function selectedCard(r) {
+    const p = S.pinned;
+    const close = "<button class=\"sel-x\" data-act=\"unpin\" aria-label=\"Close\">&times;</button>";
+    if (p && p.kind === "chip" && r.chips[p.index]) {
+      const ci = p.index;
+      const chip = r.chips[ci];
+      const pins = chipPins(r, ci);
+      // The nets wired into the strip of each hole, so an unused pin tied to a rail shows that rail
+      const half = (h) => (h[0].length === 1 ? `${"abcde".includes(h[0]) ? "top" : "bottom"} ${h[1]}` : "rail");
+      const railOf = {};
+      for (const w of r.wires) {
+        if (w.net === "GND" || w.net === "VCC") {
+          railOf[half(w.a)] = w.net;
+          railOf[half(w.b)] = w.net;
+        }
+      }
+      const pin = (k) => {
+        let text = pins[k];
+        if (k === 7 || k === 14) {
+          text = k === 7 ? "GND, power" : "VCC, power";
+        } else if (!text) {
+          const rail = railOf[half(L.pinHole(chip.col, k))];
+          text = rail ? `${rail}, unused input tied to ${rail}` : "open, unused";
+        }
+        const [name, role = ""] = text.split(", ");
+        const live = /output|input/.test(role) && L.netValue(r, name, S.row) === 1;
+        const kind = /unused/.test(role) ? (/tied/.test(role) ? "pw" : "nc") : /output/.test(role) ? "out" : /input|NOT/.test(role) ? "in" : /power/.test(role) ? "pw" : "nc";
+        return { name, role, live, kind };
+      };
+      const row = (k, side) => {
+        const x = pin(k);
+        return `<div class="dip-pin ${side} ${x.kind}${x.live ? " live" : ""}" title="${esc(x.role || x.name)}"><span class="pn">${k}</span><span class="nm">${esc(x.name)}</span></div>`;
+      };
+      let left = "";
+      let right = "";
+      for (let k = 1; k <= 7; k++) {
+        left += row(k, "l");
+        right += row(15 - k, "r");
+      }
+      const gates = r.slots.filter((s) => s.chip === ci).map((s) => {
+        const sig = r.signals[r.circuit.n_inputs + s.gate].name;
+        const on = L.netValue(r, sig, S.row) === 1;
+        return `<li><span class="slot">Gate ${s.slot + 1}</span><span class="mono">${esc(driverText(r, sig))}</span>${s.morphed ? "<span class=\"tag\">as NOT</span>" : ""}<i class="${on ? "on" : ""}">${on ? 1 : 0}</i></li>`;
+      }).join("");
+      return `<div class="card side sel"><div class="card-head"><h2>${esc(chip.part)} #${ci + 1}</h2><span class="count">${esc(chip.kind)}</span>${close}</div>
+        <p class="sel-sub">Pin 1 sits in hole <b class="mono">${esc(L.holeName(L.pinHole(chip.col, 1)))}</b>, notch to the left</p>
+        <div class="dip"><div class="dip-col">${left}</div><div class="dip-body"><span>${esc(chip.part)}</span></div><div class="dip-col">${right}</div></div>
+        <ul class="sel-gates">${gates}</ul></div>`;
+    }
+    if (p && p.kind === "wire" && r.wires[p.index]) {
+      const w = r.wires[p.index];
+      const colour = netColours(r)[w.net];
+      const v = L.netValue(r, w.net, S.row);
+      return `<div class="card side sel"><div class="card-head"><h2>Wire</h2><span class="count" style="color:${colour}">${esc(w.net)}</span>${close}</div>
+        <div class="wire-ends"><span class="hole mono">${esc(L.holeName(w.a))}</span><span class="wire-line" style="background:${colour}"></span><span class="hole mono">${esc(L.holeName(w.b))}</span></div>
+        <div class="sel-facts"><div><b>${w.length}</b><span>holes long</span></div><div><b class="${v ? "on" : ""}">${v}</b><span>on row ${S.row}</span></div></div>
+        <p class="sel-sub">${esc(driverText(r, w.net))}</p></div>`;
+    }
+    return "";
+  }
+
+  // The minimal expression of each output as term boxes
+  function simplestSection() {
+    const m = S.minimize;
+    if (!m) {
+      return "";
+    }
+    const rows = S.spec.outputs.filter((o) => m[o]).map((o) => {
+      const terms = m[o].cover.map((t, k) => `<span class="term-box t${k % 4}">${esc(L.termText(t, S.spec.inputs))}</span>`).join("") || "<span class=\"term-box\">0</span>";
+      return `<div class="term-row"><span class="term-out">${esc(o)}</span><div class="term-boxes">${terms}</div></div>`;
+    }).join("");
+    const total = S.spec.outputs.reduce((n, o) => n + (m[o] ? m[o].cover.length : 0), 0);
+    return `<div class="card side"><div class="card-head"><h2>Minimal expression</h2><span class="count">${total}</span></div>${rows}</div>`;
   }
 
   // Save one of the files on offer
@@ -1619,6 +1990,9 @@
       renderPrices();
       dlg.showModal();
     };
+    $("timeSelect").onchange = () => {
+      $("optTime").value = $("timeSelect").value;
+    };
     dlg.addEventListener("click", (e) => {
       if (e.target.closest("[data-close]") || e.target === dlg) {
         dlg.close();
@@ -1652,11 +2026,11 @@
         return;
       }
       const typing = e.target.closest("input, textarea, select, table.tt");
-      if (typing || e.ctrlKey || e.metaKey || e.altKey || $("settings").open) {
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) {
         return;
       }
       const n = Number(e.key);
-      if (n >= 1 && n <= 6) {
+      if (n >= 1 && n <= VIEWS.length) {
         setView(VIEWS[n - 1]);
       } else if (e.key === "[") {
         setRow(S.row - 1);
@@ -1676,12 +2050,6 @@
 
   // Wire up every control that does not belong to one view
   function bindAll() {
-    $("specTabs").onclick = (e) => {
-      const b = e.target.closest("button[data-pane]");
-      if (b) {
-        setPane(b.dataset.pane);
-      }
-    };
     $("viewTabs").onclick = (e) => {
       const b = e.target.closest("button[data-view]");
       if (b) {
@@ -1692,6 +2060,46 @@
     $("cancelBtn").onclick = () => S.solving && S.solving.controller.abort();
     $("fitBtn").onclick = fit;
     $("labelsToggle").onchange = renderView;
+    $("icToggle").onchange = renderView;
+    document.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-copy]");
+      if (c) {
+        navigator.clipboard.writeText(c.dataset.copy).then(() => {
+          c.classList.add("done");
+          setTimeout(() => c.classList.remove("done"), 1200);
+          toast("Copied", false, true);
+        });
+      }
+    });
+    $("saveImg").onclick = saveImage;
+    $("glowToggle").onchange = () => {
+      S.glow = $("glowToggle").checked;
+      renderView();
+    };
+    // Full screen for the board, the gate diagram and each half of the truth table view
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fs]");
+      if (!b) {
+        return;
+      }
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else {
+        const box = b.closest(".kpanel") || b.closest(".canvas");
+        if (box && box.requestFullscreen) {
+          box.requestFullscreen();
+        }
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      // Wait for the page to take its new size, then fit the drawing to it
+      setTimeout(() => {
+        if (["board", "schematic"].includes(S.view)) {
+          delete S.boxes[S.view];
+        }
+        renderView();
+      }, 150);
+    });
     $("themeBtn").onclick = () => {
       const dark = document.documentElement.dataset.theme !== "dark";
       document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -1729,12 +2137,6 @@
       }
     };
     $("inspector").onclick = (e) => {
-      const b = e.target.closest("[data-export]");
-      if (b) {
-        exportFile(b.dataset.export);
-      }
-    };
-    $("view-guide").addEventListener("click", (e) => {
       const done = e.target.closest("[data-done]");
       if (done) {
         const i = Number(done.dataset.done);
@@ -1746,15 +2148,108 @@
         renderGuide();
         return;
       }
+      const gs = e.target.closest("li[data-gstep]");
+      if (gs) {
+        S.guideStep = Number(gs.dataset.gstep);
+        renderGuide();
+        return;
+      }
+      const b = e.target.closest("[data-export]");
+      if (b) {
+        exportFile(b.dataset.export);
+      }
+      const act = e.target.closest("[data-act]");
+      if (act && act.dataset.act === "solve") {
+        solve();
+      } else if (act && act.dataset.act === "guide") {
+        setView("guide");
+      } else if (act && act.dataset.act === "unpin") {
+        S.pinned = null;
+        renderInspector();
+        renderView();
+      }
+    };
+    $("formula").addEventListener("input", () => {
+      clearTimeout(onFormulaInput.timer);
+      onFormulaInput.timer = setTimeout(onFormulaInput, 250);
+    });
+    $("formula").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        clearTimeout(onFormulaInput.timer);
+        onFormulaInput();
+        solve();
+      }
+    });
+    $("clearBtn").onclick = () => {
+      $("formula").value = "";
+      onFormulaInput();
+      $("formula").focus();
+    };
+    for (const id of ["view-board", "app"]) {
+      $(id).addEventListener("click", (e) => {
+        const b = e.target.closest("[data-try]");
+        if (b && !e.defaultPrevented) {
+          e.preventDefault();
+          $("formula").value = b.dataset.try;
+          clearTimeout(onFormulaInput.timer);
+          onFormulaInput();
+          solve();
+        }
+      });
+    }
+    $("examplesBtn").onclick = () => {
+      $("libFilter").value = "";
+      renderLibrary();
+      $("examples").showModal();
+    };
+    $("libFilter").addEventListener("input", renderLibrary);
+    $("formats").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-try]");
+      if (b) {
+        $("formats").close();
+        $("formula").value = b.dataset.try;
+        clearTimeout(onFormulaInput.timer);
+        onFormulaInput();
+        solve();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      const q = e.target.closest("[data-help]");
+      if (q) {
+        e.preventDefault();
+        showHelp(q);
+      } else if (!e.target.closest(".help-pop") || e.target.closest(".hp-x")) {
+        closeHelp();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeHelp();
+      }
+    });
+    addEventListener("resize", closeHelp);
+    $("ttCsv").onclick = () => {
+      const spec = S.spec;
+      const n = spec.inputs.length;
+      const lines = [spec.inputs.concat(spec.outputs, ["minterm"]).join(",")];
+      for (let r = 0; r < 1 << n; r++) {
+        lines.push(spec.inputs.map((_, i) => L.bit(r, i, n)).concat(spec.outputs.map((o) => L.cellValue(spec, o, r)), [`m${r}`]).join(","));
+      }
+      download(`${spec.name}-truth-table.csv`, lines.join("\n") + "\n", "text/csv");
+    };
+    $("formatsBtn").onclick = () => $("formats").showModal();
+    for (const id of ["examples", "formats"]) {
+      $(id).addEventListener("click", (e) => {
+        if (e.target.closest("[data-close]") || e.target === $(id)) {
+          $(id).close();
+        }
+      });
+    }
+    $("view-guide").addEventListener("click", (e) => {
       const mv = e.target.closest("[data-move]");
       if (mv) {
         guideMove(Number(mv.dataset.move));
-        return;
-      }
-      const li = e.target.closest("li[data-step]");
-      if (li) {
-        S.guideStep = Number(li.dataset.step);
-        renderGuide();
       }
     });
     $("view-compare").addEventListener("click", (e) => {
@@ -1773,6 +2268,17 @@
     $("view-compare").addEventListener("change", (e) => {
       if (e.target.dataset.m) {
         $("view-compare").dataset.picks = [...$("view-compare").querySelectorAll("input[data-m]:checked")].map((x) => x.dataset.m).join(",");
+      }
+    });
+    // Stage chips on the search story jump to their stage
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-jump]");
+      if (a) {
+        e.preventDefault();
+        const el = $(a.dataset.jump);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     });
     const colourTools = document.createElement("select");
@@ -1821,10 +2327,6 @@
         }
       }));
       renderLibrary();
-      if (S.library.length && !S.result) {
-        setPane("library");
-        openLibrary(S.library.find((x) => x.id === "full_adder") ? "full_adder" : S.library[0].id);
-      }
     } catch (e) {
       $("engine").querySelector("span").textContent = "Engine offline";
       status("Cannot reach the engine, start it with python -m bbopt studio or bbopt studio");

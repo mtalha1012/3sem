@@ -8,7 +8,7 @@ from . import api
 
 STATIC = Path(__file__).resolve().parent / "static"
 # Types for the few kinds of file the page is made of
-TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 
 # Answers the page files and the API, one request at a time per thread
