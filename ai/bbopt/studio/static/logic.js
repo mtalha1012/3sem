@@ -796,11 +796,19 @@
         steps.push({ kind: "wire", wire: wi, text: `Power wire ${w.net}: from ${holeName(w.a)} to ${holeName(w.b)}.`, holes: [w.a, w.b] });
       }
     });
-    r.wires.forEach((w, wi) => {
-      if (w.net !== "VCC" && w.net !== "GND") {
+    // Short straight wires go in first, then other short ones, then long straight ones, and the long bent wires last
+    const rank = (w) => {
+      const straight = w.path.length <= 2;
+      const short = w.length <= 6;
+      return short && straight ? 0 : short ? 1 : straight ? 2 : 3;
+    };
+    r.wires
+      .map((w, wi) => ({ w, wi }))
+      .filter((x) => x.w.net !== "VCC" && x.w.net !== "GND")
+      .sort((p, q) => rank(p.w) - rank(q.w) || p.w.length - q.w.length || p.wi - q.wi)
+      .forEach(({ w, wi }) => {
         steps.push({ kind: "wire", wire: wi, text: `Signal wire ${w.net}: from ${holeName(w.a)} to ${holeName(w.b)}, length ${w.length}.`, holes: [w.a, w.b] });
-      }
-    });
+      });
     for (const x of r.io) {
       if (x.kind === "switch") {
         steps.push({ kind: "io", io: x.name, text: `Switch ${x.name}: plug its output lead into hole ${holeName(x.hole)}. Up gives 1, 5 V, down gives 0, 0 V.`, holes: [x.hole] });

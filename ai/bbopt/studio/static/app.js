@@ -259,20 +259,75 @@
     onExprInput();
   }
 
-  // The simplest form of each output, shown as soon as the function is known
+  // The formula of each output as the built circuit computes it, with every gate written out in place of its n name
+  function circuitFormulas(r) {
+    const c = r.circuit;
+    const n = c.n_inputs;
+    // Binding strength, a bigger number binds tighter, and the text of each signal in the circuit
+    const BIND = { OR: 1, XOR: 2, AND: 3, atom: 5 };
+    const cache = {};
+    const wrap = (t, need) => (t.bind < need ? `(${t.text})` : t.text);
+    function build(sid) {
+      if (sid === -1 || sid === -2) {
+        return { text: sid === -1 ? "0" : "1", bind: BIND.atom };
+      }
+      if (cache[sid]) {
+        return cache[sid];
+      }
+      let out;
+      if (sid < n) {
+        out = { text: r.signals[sid].name, bind: BIND.atom };
+      } else {
+        const g = c.gates[sid - n];
+        const a = build(g.a);
+        const b = g.b === null || g.b === undefined ? null : build(g.b);
+        if (g.kind === "NOT") {
+          out = { text: `${wrap(a, BIND.atom)}'`, bind: BIND.atom };
+        } else if (g.kind === "AND") {
+          out = { text: `${wrap(a, BIND.AND)} ${wrap(b, BIND.AND)}`, bind: BIND.AND };
+        } else if (g.kind === "OR") {
+          out = { text: `${wrap(a, BIND.OR)} + ${wrap(b, BIND.OR)}`, bind: BIND.OR };
+        } else if (g.kind === "XOR") {
+          out = { text: `${wrap(a, BIND.XOR)} \u2295 ${wrap(b, BIND.XOR)}`, bind: BIND.XOR };
+        } else if (g.kind === "NAND") {
+          out = { text: `(${wrap(a, BIND.AND)} ${wrap(b, BIND.AND)})'`, bind: BIND.atom };
+        } else {
+          out = { text: `(${wrap(a, BIND.OR)} + ${wrap(b, BIND.OR)})'`, bind: BIND.atom };
+        }
+      }
+      cache[sid] = out;
+      return out;
+    }
+    return S.spec.outputs.filter((o) => r.circuit.outputs[o] !== undefined).map((o) => ({ name: o, text: build(r.circuit.outputs[o]).text }));
+  }
+
+  // The simplest form of each output, shown as soon as the function is known, or the formula the built circuit uses
   function renderLive() {
     const box = $("live");
     const m = S.minimize;
+    const modes = $("liveMode");
+    const built = Boolean(S.result) && !isStale() && !L.specProblems(S.spec).length;
+    modes.style.display = built ? "" : "none";
+    if (!built) {
+      S.liveMode = "sop";
+    }
+    modes.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === (S.liveMode || "sop")));
     if (!m || L.specProblems(S.spec).length || !$("formula").value.trim()) {
       box.innerHTML = "";
       return;
     }
-    const lines = S.spec.outputs.filter((o) => m[o]).map((o) => {
-      const cover = m[o].cover;
-      const sop = cover.length ? cover.map((t) => L.termText(t, S.spec.inputs)).join(" + ") : "0";
-      return `<span class="chip"><span class="o">${esc(o)}</span> = ${esc(sop)}<button class="chip-copy" data-copy="${esc(`${o} = ${sop}`)}" title="Copy" aria-label="Copy ${esc(o)}"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></span>`;
-    }).join("");
+    let results;
+    if (built && S.liveMode === "circuit") {
+      results = circuitFormulas(S.result);
+    } else {
+      results = S.spec.outputs.filter((o) => m[o]).map((o) => {
+        const cover = m[o].cover;
+        return { name: o, text: cover.length ? cover.map((t) => L.termText(t, S.spec.inputs)).join(" + ") : "0" };
+      });
+    }
+    const lines = results.map((x) => `<span class="chip"><span class="o">${esc(x.name)}</span> = ${esc(x.text)}<button class="chip-copy" data-copy="${esc(`${x.name} = ${x.text}`)}" title="Copy" aria-label="Copy ${esc(x.name)}"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></span>`).join("");
     box.innerHTML = lines ? `<span class="live-k">Simplest</span>${lines}` : "";
+    S.liveResults = results;
   }
 
   // Counts of inputs and outputs against what one board holds
@@ -383,7 +438,12 @@
   // Minterm notation under the table
   function renderNotation() {
     const spec = S.spec;
-    $("ttNotation").innerHTML = spec.outputs.map((o) => `<div><b>${esc(o)}</b> = ${esc(L.termNotation(spec, o))}${spec.exprs[o] ? `<br><span class="muted">${esc(o)} = ${esc(spec.exprs[o])}</span>` : ""}</div>`).join("");
+    // One line for each output, the minterms and then the formula, the line slides sideways when it is long
+    $("ttNotation").innerHTML = spec.outputs.map((o) => {
+      const terms = L.termNotation(spec, o);
+      const text = spec.exprs[o] || "";
+      return `<div class="nt-line" title="${esc(`${o} = ${terms}${text ? `   ${text}` : ""}`)}"><b>${esc(o)}</b><span class="nt-m">${esc(terms)}</span>${text ? `<span class="nt-e">${esc(text)}</span>` : ""}</div>`;
+    }).join("");
   }
 
   // Set one cell and drop the formula of that output, since the table now defines it
@@ -708,7 +768,13 @@
       $(`view-${v}`).classList.toggle("hidden", v !== view);
     }
     $("zoomTools").classList.toggle("hidden", !["board", "schematic"].includes(view));
+    $("zoomControls").classList.toggle("hidden", !["board", "schematic"].includes(view));
     $("app").dataset.view = view;
+    // Nothing from the build steps stays behind in another view, the steps panel is drawn again only in its own view
+    if (view !== "guide") {
+      $("view-guide").innerHTML = "";
+    }
+    $("inspector").innerHTML = "";
     if (view !== "kmap" && window.KMapView) {
       KMapView.stop();
     }
@@ -764,6 +830,7 @@
 
   // Redraw everything that depends on the result
   function renderAll() {
+    renderLive();
     renderView();
     renderInspector();
     renderProbe();
@@ -869,7 +936,7 @@
     const hi = Math.min(63, Math.max(...cols) + 3);
     const fitX = lo === 1 ? 0 : hx(lo) - 20;
     const fitW = (hi === 63 ? W : hx(hi) + 20) - fitX;
-    out.push(`<svg class="board-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}" data-fit="${fitX} 0 ${fitW} ${H}">`);
+    out.push(`<svg class="board-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}" data-fit="${fitX} 0 ${fitW} ${H}" data-content="${MX - 30} ${MY - 30} ${W - 2 * MX + 60} ${H - 2 * MY + 60}">`);
     out.push(`<rect x="${MX - 30}" y="${MY - 30}" width="${W - 2 * MX + 60}" height="${H - 2 * MY + 60}" rx="10" fill="var(--board)" stroke="var(--board-edge)"/>`);
     out.push(`<rect x="${MX - 22}" y="${hy("e") + P * 0.45}" width="${W - 2 * MX + 44}" height="${P * 1.1}" rx="3" fill="var(--board-edge)" opacity="0.55"/>`);
     for (const [row, colour] of [["T+", "var(--vcc)"], ["T-", "#2f63c8"], ["B-", "#2f63c8"], ["B+", "var(--vcc)"]]) {
@@ -974,16 +1041,51 @@
     const start = svg.dataset.fit ? svg.dataset.fit.split(" ").map(Number) : [0, 0, W, H];
     const box = S.boxes[key] || { x: start[0], y: start[1], w: start[2], h: start[3] };
     S.boxes[key] = box;
-    const apply = () => svg.setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.h}`);
+    // The part of the drawing that must stay in view, the whole board or the whole diagram
+    const [cx, cy, cw, ch] = svg.dataset.content ? svg.dataset.content.split(" ").map(Number) : [0, 0, W, H];
+    // The smallest zoom shows all of the content with a little room around it, like Mantiq's circuit zoom
+    const fitScale = (rect) => Math.min(rect.width / (cw / 0.9), rect.height / (ch / 0.9));
+    // Keep the view inside the content, and centred once all of it fits
+    const keepInside = () => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        return;
+      }
+      const scale = Math.min(rect.width / box.w, rect.height / box.h);
+      const floor = fitScale(rect);
+      if (scale < floor) {
+        const k = scale / floor;
+        const midX = box.x + box.w / 2;
+        const midY = box.y + box.h / 2;
+        box.w *= k;
+        box.h *= k;
+        box.x = midX - box.w / 2;
+        box.y = midY - box.h / 2;
+      }
+      const seeW = rect.width / Math.max(scale, floor);
+      const seeH = rect.height / Math.max(scale, floor);
+      let midX = box.x + box.w / 2;
+      let midY = box.y + box.h / 2;
+      // A little room is allowed past the edge of the content, so the drawing never sticks to the border of the box
+      const roomX = seeW * 0.08;
+      const roomY = seeH * 0.08;
+      midX = seeW >= cw ? cx + cw / 2 : Math.max(cx + seeW / 2 - roomX, Math.min(cx + cw - seeW / 2 + roomX, midX));
+      midY = seeH >= ch ? cy + ch / 2 : Math.max(cy + seeH / 2 - roomY, Math.min(cy + ch - seeH / 2 + roomY, midY));
+      box.x = midX - box.w / 2;
+      box.y = midY - box.h / 2;
+    };
+    const apply = () => {
+      keepInside();
+      svg.setAttribute("viewBox", `${box.x} ${box.y} ${box.w} ${box.h}`);
+    };
     apply();
-    host.onwheel = (e) => {
-      e.preventDefault();
+    // Zoom about a point of the screen, f above 1 zooms out and below 1 zooms in
+    const zoomAt = (clientX, clientY, f) => {
       const rect = svg.getBoundingClientRect();
       const scale = Math.min(rect.width / box.w, rect.height / box.h);
-      const px = box.x + (e.clientX - rect.left - (rect.width - box.w * scale) / 2) / scale;
-      const py = box.y + (e.clientY - rect.top - (rect.height - box.h * scale) / 2) / scale;
-      const f = Math.exp(e.deltaY * 0.0015);
-      const nw = Math.max(W * 0.12, Math.min(W * 1.6, box.w * f));
+      const px = box.x + (clientX - rect.left - (rect.width - box.w * scale) / 2) / scale;
+      const py = box.y + (clientY - rect.top - (rect.height - box.h * scale) / 2) / scale;
+      const nw = Math.max(W * 0.12, Math.min(box.w * scale / fitScale(rect), box.w * f));
       const k = nw / box.w;
       box.x = px - (px - box.x) * k;
       box.y = py - (py - box.y) * k;
@@ -991,16 +1093,49 @@
       box.h = box.h * k;
       apply();
     };
+    // The plus and minus buttons zoom about the middle of the view
+    host.zoomBy = (f) => {
+      const rect = svg.getBoundingClientRect();
+      zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, f);
+    };
+    host.onwheel = (e) => {
+      e.preventDefault();
+      // A pinch on a trackpad arrives as a wheel with the control key down, it sends small steps
+      zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+    };
+    // One finger or the mouse pans, two fingers pinch
+    const pointers = new Map();
+    let pinch = 0;
     let drag = null;
     host.onpointerdown = (e) => {
       if (e.target.closest(".switch, .chip-g, .wire-hit")) {
         return;
       }
-      drag = { x: e.clientX, y: e.clientY, bx: box.x, by: box.y };
-      host.classList.add("dragging");
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       host.setPointerCapture(e.pointerId);
+      if (pointers.size === 2) {
+        const [a, b] = Array.from(pointers.values());
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
+        drag = null;
+      } else {
+        drag = { x: e.clientX, y: e.clientY, bx: box.x, by: box.y };
+        host.classList.add("dragging");
+      }
     };
     host.onpointermove = (e) => {
+      if (!pointers.has(e.pointerId)) {
+        return;
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2 && pinch > 0) {
+        const [a, b] = Array.from(pointers.values());
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist > 0) {
+          zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch / dist);
+          pinch = dist;
+        }
+        return;
+      }
       if (!drag) {
         return;
       }
@@ -1010,9 +1145,17 @@
       box.y = drag.by - (e.clientY - drag.y) / scale;
       apply();
     };
-    host.onpointerup = () => {
+    host.onpointerup = host.onpointercancel = (e) => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
       drag = null;
-      host.classList.remove("dragging");
+      // A finger left after a pinch carries on panning from where it is
+      if (pointers.size === 1) {
+        const [left] = Array.from(pointers.values());
+        drag = { x: left.x, y: left.y, bx: box.x, by: box.y };
+      } else {
+        host.classList.remove("dragging");
+      }
     };
   }
 
@@ -1240,12 +1383,135 @@
   // Centre of the inverting bubble of each gate symbol that has one
   const BUBBLE = { NAND: 38.6, NOR: 43.6, NOT: 35.6 };
 
+  // Pins of each gate on a standard chip, the inputs first and the output last
+  const CHIP_SLOTS = {
+    AND: [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]],
+    NAND: [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]],
+    OR: [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]],
+    XOR: [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]],
+    NOR: [[2, 3, 1], [5, 6, 4], [8, 9, 10], [11, 12, 13]],
+    NOT: [[1, 2], [3, 4], [5, 6], [9, 8], [11, 10], [13, 12]],
+  };
+
+  // The inside of every chip drawn like the data sheet, pin 1 at the bottom left, pins 14 to 8 along the top
+  // Each gate sits by its own pins, a gate with the output on the left is drawn the other way round
+  function renderChipInsides(view, r) {
+    const c = r.circuit;
+    const n = c.n_inputs;
+    const val = (sid) => (sid === "VCC" ? 1 : L.maskBit(r.signals[sid].mask, S.row));
+    const palette = netColours(r);
+    const nameOf = (sid) => (sid === "VCC" ? "VCC" : r.signals[sid].name);
+    const colourOf = (sid) => (sid === "VCC" ? "var(--vcc)" : palette[r.signals[sid].name] || "var(--ink-3)");
+    const PITCH = 58;
+    const SIDE = 28;
+    const BW = SIDE * 2 + 6 * PITCH;
+    const BH = 190;
+    const PADX = 24;
+    const BY = 78;
+    const CW = BW + PADX * 2;
+    const CH = BY + BH + 46;
+    const SCALE = 0.95;
+    const px = (p) => PADX + SIDE + (p <= 7 ? p - 1 : 14 - p) * PITCH;
+    const cards = r.chips.map((chip, ci) => {
+      const layout = CHIP_SLOTS[chip.kind] || CHIP_SLOTS.AND;
+      const used = {};
+      r.slots.filter((x) => x.chip === ci).forEach((x) => { used[x.output] = x; });
+      const out = [`<rect class="ci-card" x="0" y="0" width="${CW}" height="${CH}" rx="12"/>`,
+        `<text class="ci-title" x="${PADX}" y="26">Chip ${ci + 1}, ${esc(chip.part)}</text>`,
+        `<text class="ci-sub" x="${PADX}" y="42">${esc(chip.kind)} gates, seen from above with the notch on the left</text>`,
+        `<rect class="ci-body" x="${PADX}" y="${BY}" width="${BW}" height="${BH}" rx="6"/>`,
+        `<path class="ci-notch" d="M${PADX} ${BY + BH / 2 - 11} A11 11 0 0 1 ${PADX} ${BY + BH / 2 + 11}"/>`];
+      for (let p = 1; p <= 14; p++) {
+        const top = p >= 8;
+        const x = px(p);
+        out.push(`<rect class="ci-leg" x="${x - 5}" y="${top ? BY - 11 : BY + BH}" width="10" height="11" rx="1.5"/>`);
+        out.push(`<text class="ci-pn" x="${x}" y="${top ? BY - 16 : BY + BH + 24}" text-anchor="middle">${p}</text>`);
+      }
+      out.push(`<text class="ci-rail" x="${px(14) + 6}" y="${BY + 14}">Vcc</text><text class="ci-rail" x="${px(7) + 6}" y="${BY + BH - 7}">Gnd</text>`);
+      layout.forEach((pins) => {
+        const outPin = pins[pins.length - 1];
+        const inPins = pins.slice(0, -1);
+        const slot = used[outPin];
+        const top = pins.some((p) => p >= 8);
+        const yEdge = top ? BY : BY + BH;
+        const dir = top ? 1 : -1;
+        const cy = top ? BY + 74 : BY + BH - 74;
+        const kind = chip.kind;
+        const xs = inPins.map(px);
+        const mirrored = px(outPin) < Math.min(...xs);
+        // The signal on each input pin and on the output pin
+        let ins = [];
+        let outSid = null;
+        if (slot) {
+          const g = c.gates[slot.gate];
+          outSid = n + slot.gate;
+          ins = inPins.length === 2 ? [g.a, g.kind === "NOT" ? (kind === "XOR" ? "VCC" : g.a) : g.b] : [g.a];
+        }
+        // The symbol starts a little past the nearest input pin, going away from the output pin on the mirrored ones
+        const edge = mirrored ? Math.min(...xs) - 8 : Math.max(...xs) + 8;
+        const sign = mirrored ? -1 : 1;
+        const tip = edge + sign * GATE_OUT[kind] * SCALE;
+        const grp = [`<g class="ci-gate${slot ? "" : " unused"}"${slot ? ` data-gate="${slot.gate}"` : ""}>`];
+        const place = `translate(${edge} ${cy - 15 * SCALE}) scale(${sign * SCALE} ${SCALE})`;
+        grp.push(`<path class="gate-shape" transform="${place}" d="${gatePath(kind)}"/>`);
+        if (kind === "XOR") {
+          grp.push(`<path class="gate-shape back" transform="translate(${edge - sign * 6 * SCALE} ${cy - 15 * SCALE}) scale(${sign * SCALE} ${SCALE})" d="M0 0 Q12 15 0 30" fill="none"/>`);
+        }
+        if (BUBBLE[kind]) {
+          grp.push(`<circle class="gate-shape" cx="${edge + sign * BUBBLE[kind] * SCALE}" cy="${cy}" r="${3.6 * SCALE}"/>`);
+        }
+        // The input nearest to the output pin side takes the inner row, so the leads never cross
+        const far = mirrored ? Math.max(...xs) : Math.min(...xs);
+        inPins.forEach((p, j) => {
+          const x = px(p);
+          let y = cy;
+          if (inPins.length === 2) {
+            y = x === far ? cy + dir * 7 : cy - dir * 7;
+          }
+          const sid = ins[j];
+          const hi = sid !== undefined && val(sid);
+          // The back of an OR gate curves in, so the leads must reach the curve and not stop at the corner
+          const end = edge + sign * (kind === "XOR" ? -1.5 : kind === "OR" || kind === "NOR" ? 4.5 : 0) * SCALE;
+          grp.push(`<path class="ci-lead${hi ? " hi" : ""}" d="M${x} ${yEdge} V${y} H${end}" style="${sid === undefined ? "" : `stroke:${colourOf(sid)}`}"/>`);
+          if (sid !== undefined) {
+            grp.push(`<text class="ci-sig${hi ? " hi" : ""}" x="${x + 4}" y="${yEdge + dir * 14}">${esc(nameOf(sid))}</text>`);
+          }
+        });
+        const ohi = outSid !== null && val(outSid);
+        grp.push(`<path class="ci-lead${ohi ? " hi" : ""}" d="M${tip} ${cy} H${px(outPin)} V${yEdge}" style="${outSid === null ? "" : `stroke:${colourOf(outSid)}`}"/>`);
+        if (outSid !== null) {
+          grp.push(`<text class="ci-sig${ohi ? " hi" : ""}" x="${px(outPin) + 4}" y="${yEdge + dir * 14}">${esc(nameOf(outSid))}</text>`);
+        } else {
+          grp.push(`<text class="ci-un" x="${(edge + tip) / 2}" y="${cy - dir * 30}" text-anchor="middle">unused</text>`);
+        }
+        grp.push("</g>");
+        out.push(grp.join(""));
+      });
+      return out.join("");
+    });
+    const perRow = Math.min(2, cards.length);
+    const rows = Math.ceil(cards.length / perRow);
+    const W = perRow * CW + (perRow + 1) * 24;
+    const H = rows * CH + (rows + 1) * 24;
+    const parts = [`<svg class="schem chip-inside" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" data-w="${W}" data-h="${H}">`];
+    cards.forEach((svg, k) => {
+      parts.push(`<g transform="translate(${24 + (k % perRow) * (CW + 24)} ${24 + Math.floor(k / perRow) * (CH + 24)})">${svg}</g>`);
+    });
+    parts.push("</svg>");
+    view.innerHTML = `<div class="svg-host" id="schemHost">${fixVars(parts.join(""))}</div>`;
+    panZoom($("schemHost"), "inside");
+  }
+
   // The schematic view, a layered drawing with square wires, see schemlayout.js for the layout
   function renderSchematic() {
     const view = $("view-schematic");
     const r = S.result;
     if (!r) {
       view.innerHTML = emptyState("No schematic yet", "Press Build circuit to see the gates and how they sit on the chips.");
+      return;
+    }
+    if ($("insideToggle").checked) {
+      renderChipInsides(view, r);
       return;
     }
     const c = r.circuit;
@@ -1838,10 +2104,13 @@
       <div class="card side"><div class="card-head"><h2>Cost</h2><span class="count">${pkr(r.cost.total)}</span></div><div class="costbar">${bar}</div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
       <div class="card side"><div class="card-head"><h2>Shopping list</h2><span class="count">${r.chips.length + r.wires.length}</span><button class="mini" data-export="bom">CSV</button></div><table class="bom"><thead><tr><th>Part</th><th>Gates</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead><tbody>${bom}<tr><td>Jumper</td><td>wire</td><td class="num">${r.wires.length}</td><td></td><td class="num">${pkr(r.cost.wires)}</td></tr></tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${pkr(r.cost.total)}</td></tr></tfoot></table>
       <p class="hint" style="margin-top:8px">Plus ${count(r.spec.inputs.length, "switch", "switches")}, ${count(r.spec.outputs.length, "LED", "LEDs")} and ${count(r.spec.outputs.length, "resistor", "resistors")} of 330 ohm.</p></div>
-      <div class="card side"><div class="card-head"><h2>Download</h2><span class="count">6</span></div><div class="exports">
-        <button class="btn" data-export="circuit">Circuit file</button><button class="btn" data-export="guide">guide.txt</button>
-        <button class="btn" data-export="svg">board.svg</button><button class="btn" data-export="stats">stats.txt</button>
-        <button class="btn" data-export="bom">Parts CSV</button><button class="btn" data-export="json">Result JSON</button></div></div>
+      <div class="card side"><div class="card-head"><h2>Download</h2></div><div class="exports">
+        <button class="dl" data-export="guide"><span class="dl-t"><b>Build guide</b><small>Step by step text, guide.txt</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="dl" data-export="svg"><span class="dl-t"><b>Board picture</b><small>Top view of the board, board.svg</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="dl" data-export="bom"><span class="dl-t"><b>Parts list</b><small>What to buy, CSV for a spreadsheet</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="dl" data-export="circuit"><span class="dl-t"><b>Circuit file</b><small>The function, to open again later</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="dl" data-export="stats"><span class="dl-t"><b>Numbers</b><small>Wire length, chips and timing, stats.txt</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+        <button class="dl" data-export="json"><span class="dl-t"><b>Everything</b><small>The full result as JSON</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div></div>
       <div class="card side"><div class="card-head"><h2>Run details</h2></div><dl class="kv"><dt>Method</dt><dd>${esc(METHOD_NAMES[r.options.gates] || r.options.gates)}</dd><dt>Improve</dt><dd>${esc(r.options.improve)}</dd><dt>Cost</dt><dd>${esc(r.options.mode)}</dd><dt>Limit</dt><dd>${r.options.time} s, seed ${r.options.seed}</dd><dt>Took</dt><dd>${secs(r.seconds)}, ${r.engine === "cpp" ? "C++" : "Python"} engine</dd></dl></div>`;
   }
 
@@ -2059,8 +2328,17 @@
     $("solveBtn").onclick = solve;
     $("cancelBtn").onclick = () => S.solving && S.solving.controller.abort();
     $("fitBtn").onclick = fit;
+    $("zoomIn").onclick = () => {
+      const host = $(S.view === "board" ? "boardHost" : "schemHost");
+      host.zoomBy && host.zoomBy(1 / 1.25);
+    };
+    $("zoomOut").onclick = () => {
+      const host = $(S.view === "board" ? "boardHost" : "schemHost");
+      host.zoomBy && host.zoomBy(1.25);
+    };
     $("labelsToggle").onchange = renderView;
     $("icToggle").onchange = renderView;
+    $("insideToggle").onchange = renderView;
     document.addEventListener("click", (e) => {
       const c = e.target.closest("[data-copy]");
       if (c) {
@@ -2239,7 +2517,7 @@
       download(`${spec.name}-truth-table.csv`, lines.join("\n") + "\n", "text/csv");
     };
     $("formatsBtn").onclick = () => $("formats").showModal();
-    for (const id of ["examples", "formats"]) {
+    for (const id of ["examples", "formats", "results"]) {
       $(id).addEventListener("click", (e) => {
         if (e.target.closest("[data-close]") || e.target === $(id)) {
           $(id).close();
@@ -2333,5 +2611,99 @@
     }
   }
 
+  // The solutions bar stays on one line, drag it, use the wheel, or press the round badge to slide along it
+  function slideOnOneLine(box, more) {
+    let down = false;
+    let moved = false;
+    let startX = 0;
+    let startLeft = 0;
+    // Show how many results are cut off at the edges of the bar
+    function updateBadge() {
+      requestAnimationFrame(() => {
+        const chips = Array.from(box.children).filter((c) => c.offsetWidth > 0);
+        if (chips.length <= 1 || box.scrollWidth <= box.clientWidth + 1) {
+          more.style.display = "none";
+          return;
+        }
+        const left = box.scrollLeft;
+        const right = left + box.clientWidth;
+        const hidden = chips.filter((c) => c.offsetLeft < left - 1 || c.offsetLeft + c.offsetWidth > right + 1).length;
+        more.textContent = hidden > 0 ? `+${hidden}` : "";
+        more.style.display = hidden > 0 ? "flex" : "none";
+      });
+    }
+    box.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) {
+        return;
+      }
+      down = true;
+      moved = false;
+      startX = e.clientX;
+      startLeft = box.scrollLeft;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!down) {
+        return;
+      }
+      if (Math.abs(e.clientX - startX) > 3) {
+        moved = true;
+        box.classList.add("dragging");
+      }
+      box.scrollLeft = startLeft - (e.clientX - startX) * 2;
+    });
+    window.addEventListener("pointerup", () => {
+      down = false;
+      box.classList.remove("dragging");
+    });
+    box.addEventListener("click", (e) => {
+      if (moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        moved = false;
+      }
+    }, true);
+    box.addEventListener("wheel", (e) => {
+      if (e.deltaY !== 0 && box.scrollWidth > box.clientWidth) {
+        e.preventDefault();
+        box.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+    // The badge opens a list of every result
+    more.addEventListener("click", () => {
+      const items = (S.liveResults || []).map((r) => `<div class="res-item"><span class="res-expr"><span class="o">${esc(r.name)}</span> = ${esc(r.text)}</span><button class="chip-copy" data-copy="${esc(`${r.name} = ${r.text}`)}" title="Copy" aria-label="Copy ${esc(r.name)}"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>`);
+      $("resList").innerHTML = items.join("");
+      $("results").showModal();
+    });
+    box.addEventListener("scroll", updateBadge);
+    new ResizeObserver(updateBadge).observe(box);
+    new MutationObserver(updateBadge).observe(box, { childList: true });
+    updateBadge();
+  }
+
+  // The results bar runs under the round buttons, so it needs their width
+  const topRight = document.querySelector(".top-right");
+  if (topRight) {
+    new ResizeObserver(() => document.documentElement.style.setProperty("--top-right-w", `${topRight.offsetWidth}px`)).observe(topRight);
+  }
+  // Keep the clear cross right beside the Build button, whatever width the button has
+  function placeClear() {
+    const go = $("solveBtn");
+    const bar = go.parentElement;
+    const gap = bar.getBoundingClientRect().right - go.getBoundingClientRect().left;
+    if (gap > 0) {
+      bar.style.setProperty("--clear-right", `${Math.round(gap + 6)}px`);
+    }
+  }
+  new ResizeObserver(placeClear).observe($("solveBtn"));
+  window.addEventListener("resize", placeClear);
+  placeClear();
+  slideOnOneLine($("live"), $("liveMore"));
+  $("liveMode").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) {
+      S.liveMode = b.dataset.m;
+      renderLive();
+    }
+  });
   start();
 })();

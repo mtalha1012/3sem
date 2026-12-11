@@ -1,5 +1,6 @@
 import heapq
 import random
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -38,6 +39,10 @@ GROWTH = 1.3
 # A bend is worth a few holes of wire and a crossing is worth more than any wire on the board
 STEP_COST = 10
 BEND_COST = 35
+# The time at which the route search must give up, zero means it never does, the tidy search sets it for each change it tries
+GIVE_UP_AT = [0.0]
+# Extra cost of each hole of a diagonal run, so a diagonal only wins where straight turns would pile up
+DIAG_EXTRA = 25
 CROSS_COST = 2000
 OVERLAP_COST = 20000
 # Leaving its own hole through the gap beside a plugged hole costs more than any detour but half a crossing
@@ -46,7 +51,7 @@ SQUEEZE_SHARE = 0.5
 SHORT_WIRE = 5
 # Extra cost of passing a gap with a long wire on one side only, less than a zigzag round it
 LIGHT_GAP_COST = 25
-# Extra cost of each half step of a long squeeze, running between wires on both sides for more than LONG_SQUEEZE holes
+# Extra cost of each half step of a long squeeze, running between wires on both sides for more than five holes
 SQUEEZE_COST = 300
 LONG_SQUEEZE = 5
 
@@ -334,6 +339,12 @@ def half_diagonals(h: Hole) -> tuple:
     return tuple(steps)
 
 
+# The four points a wire could use to cross a diagonal, two beside each of its half steps
+def diagonal_corners(h: Hole, middle: Hole, land: Hole) -> tuple:
+    corners = [(h[0], middle[1]), (middle[0], h[1]), (middle[0], land[1]), (land[0], middle[1])]
+    return tuple(POINT_INDEX[x] for x in corners)
+
+
 # The way a step runs, H along a row, V across the rows and D for a diagonal
 def step_axis(h: Hole, k: Hole) -> str:
     if h[0] == k[0]:
@@ -347,9 +358,12 @@ def step_axis(h: Hole, k: Hole) -> str:
 
 
 # The cost of turning from one way to another, going on in the same diagonal is no turn at all
+# A turn into or out of a diagonal is only half a bend, a turn from one diagonal to the other is a whole one
 def turn_cost(before: str, after: str) -> float:
     if not before or before == after:
         return 0
+    if (before[0] == "D") != (after[0] == "D"):
+        return BEND_COST / 2
     return BEND_COST
 
 
@@ -477,7 +491,8 @@ def build_grid() -> tuple:
         for nxt in neighbours(h):
             row[direction(h, nxt)] = POINT_INDEX[nxt]
         ahead.append(tuple(row))
-        diag.append(tuple((POINT_INDEX[land], POINT_INDEX[middle], step_axis(h, land)) for land, middle in diagonals(h)))
+        diag.append(tuple((POINT_INDEX[land], POINT_INDEX[middle], step_axis(h, land), diagonal_corners(h, middle, land))
+                          for land, middle in diagonals(h)))
         half.append(tuple(half_diagonals(h)))
     return tuple(steps), tuple(ahead), tuple(diag), tuple(half)
 
@@ -507,6 +522,19 @@ def build_gap_sides() -> tuple:
 GAP_SIDES = build_gap_sides()
 
 
+# For each hole the gap points that lie beside it, the other way round from the gap sides
+def build_hole_gaps() -> tuple:
+    gaps = [[] for _ in POINTS]
+    for k, pairs in enumerate(GAP_SIDES):
+        for p, q in pairs:
+            gaps[p].append(k)
+            gaps[q].append(k)
+    return tuple(tuple(x) for x in gaps)
+
+
+HOLE_GAPS = build_hole_gaps()
+
+
 # A star search from any of the start holes to any of the goal holes
 # History is an extra cost on points where wires fought over the board before, so wires learn to leave them
 # Avoid holds the gaps beside the end holes, a wire only squeezes out of its own hole there when it has no other way
@@ -526,10 +554,10 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
     # A hole counts as filled when another long wire is plugged in it or runs over it
     filled = (set(used_n) | blocked_n) - goal_set - {index[a] for a in starts} - {index[h] for h in thin if h in index}
     gap_costs: dict = {}
-
-    # True when a gap has a wire on both sides
-    def tight(k: int) -> bool:
-        return any(p in filled and q in filled for p, q in GAP_SIDES[k])
+    # Only the gaps beside a filled hole cost anything, and the tight ones have a filled hole on both sides
+    touched = {k for p in filled for k in HOLE_GAPS[p]}
+    tight_set = {k for k in touched if any(p in filled and q in filled for p, q in GAP_SIDES[k])}
+    tight = tight_set.__contains__
 
     # How many half steps a tight stretch runs through this gap along the way the wire goes
     def stretch(k: int, way: str) -> int:
@@ -541,7 +569,7 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
                 j = GRID_AHEAD[j][d]
         return count
 
-    # Running along a tight stretch longer than LONG_SQUEEZE holes is a long squeeze, any other gap beside a wire costs a little
+    # Running along a tight stretch longer than five holes is a long squeeze, any other gap beside a wire costs a little
     def gap_cost(k: int, way: str) -> float:
         key = (k, way)
         value = gap_costs.get(key)
@@ -598,15 +626,21 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
         came_from[(k, "")] = None
         best_g[(k, "")] = 0
         push(frontier, (guess_any(k, ""), 0, k, ""))
+    give_up = GIVE_UP_AT[0]
+    pops = 0
     while frontier:
         _, g, h, axis = pop(frontier)
         if h in goal_set:
             return rebuild_points(came_from, (h, axis))
+        # Now and then look at the clock, a change that takes too long to route is dropped
+        pops += 1
+        if give_up and pops % 256 == 0 and time.perf_counter() > give_up:
+            return None
         if g > best_g[(h, axis)]:
             continue
         for nxt, way, plain, cost, heading in GRID_STEPS[h]:
             if axis and axis != way:
-                cost += turn_cost(axis, way)
+                cost += BEND_COST / 2 if axis[0] == "D" else BEND_COST
             # Keep going straight over any wire that runs the other way
             crossed = []
             land = nxt
@@ -630,7 +664,8 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
             cost += hist(land, 0)
             if land in avoid_n:
                 cost += SQUEEZE_SHARE * cross_cost
-            cost += gap_cost(land, way)
+            if land in touched:
+                cost += gap_cost(land, way)
             state = (land, way)
             ng = g + cost
             if ng < best_g.get(state, ng + 1):
@@ -638,14 +673,17 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
                 came_from[state] = ((h, axis), crossed)
                 push(frontier, (ng + guess_any(land, way), ng, land, way))
         # A diagonal step to the next row, going on in the same diagonal costs no turn
-        for land, middle, slant in GRID_DIAG[h]:
+        for land, middle, slant, corners in GRID_DIAG[h]:
             if middle in used_n or middle in blocked_n or land in used_n:
+                continue
+            # A wire on both ends of a small diagonal beside this one would cross it
+            if all(k in used_n or k in blocked_n for k in corners[:2]) or all(k in used_n or k in blocked_n for k in corners[2:]):
                 continue
             if land not in goal_set and land in blocked_n:
                 continue
             if (land in chip or middle in chip) and land not in goal_set:
                 continue
-            cost = 2 * STEP_COST + hist(middle, 0) + hist(land, 0) + gap_cost(middle, "D")
+            cost = (2 * STEP_COST + 2 * DIAG_EXTRA) + hist(middle, 0) + hist(land, 0) + (gap_cost(middle, "D") if middle in touched else 0)
             cost += turn_cost(axis, slant)
             state = (land, slant)
             ng = g + cost
@@ -663,7 +701,7 @@ def route_between(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
                 continue
             if tight(land):
                 continue
-            cost = STEP_COST + hist(land, 0) + gap_cost(land, "D") + turn_cost(axis, slant)
+            cost = STEP_COST + DIAG_EXTRA + hist(land, 0) + (gap_cost(land, "D") if land in touched else 0) + turn_cost(axis, slant)
             state = (land, slant)
             ng = g + cost
             if ng < best_g.get(state, ng + 1):
@@ -803,7 +841,8 @@ def path_cost(path: list[Hole], used: dict[Hole, str]) -> float:
     crossings, overlaps = mark_used(path, dict(used))
     turns = sum(turn_cost(step_axis(x, y), step_axis(y, z)) for x, y, z in zip(path, path[1:], path[2:]))
     length = sum(hole_distance(x, y) for x, y in zip(path, path[1:]))
-    return STEP_COST * length + turns + CROSS_COST * crossings + OVERLAP_COST * overlaps
+    slanted = sum(hole_distance(x, y) for x, y in zip(path, path[1:]) if step_axis(x, y)[0] == "D")
+    return STEP_COST * length + DIAG_EXTRA * slanted + turns + CROSS_COST * crossings + OVERLAP_COST * overlaps
 
 
 # The marks of every path except the ones that are skipped
@@ -887,6 +926,64 @@ def reroute(i: int, wires: list[Wire], taken: set[Hole], spans: tuple, paths: di
     taken.update((w.a, w.b))
     paths[i] = path
     return True
+
+
+# The points of a straight line from one grid point to another on the same row or the same column
+def line_points(a: Hole, b: Hole) -> list[Hole]:
+    if a[0] == b[0]:
+        step = 1 if b[1] > a[1] else -1
+        count = int(round(abs(b[1] - a[1]) * 2))
+        cols = [a[1] + step * k / 2 for k in range(count + 1)]
+        return [(a[0], c if c != int(c) else int(c)) for c in cols]
+    first, last = LATTICE_INDEX[a[0]], LATTICE_INDEX[b[0]]
+    step = 1 if last > first else -1
+    return [(LATTICE_ROWS[k], a[1]) for k in range(first, last + step, step)]
+
+
+# The ways to join two grid points with one straight line or with one corner
+def corner_ways(a: Hole, b: Hole) -> list[list[Hole]]:
+    if a[0] == b[0] or a[1] == b[1]:
+        return [line_points(a, b)]
+    across = (a[0], b[1])
+    down = (b[0], a[1])
+    return [line_points(a, across) + line_points(across, b)[1:], line_points(a, down) + line_points(down, b)[1:]]
+
+
+# Swap a bent piece of a wire for a straight one or a single corner when that is cheaper and the way is free
+# This removes a slanted wire that cuts a corner for nothing, and a wire that dips aside and comes back
+def flatten(wires: list[Wire], taken: set[Hole], spans: tuple, paths: dict[int, list[Hole]]) -> None:
+    for i in sorted(paths):
+        w = wires[i]
+        used = used_without(paths, {i})
+        free = taken - {w.a, w.b}
+
+        def score(x: list[Hole]) -> float:
+            return path_cost(x, used) + SQUEEZE_SHARE * CROSS_COST * squeezes(x, free)
+
+        path = paths[i]
+        best = score(path)
+        changed = True
+        while changed:
+            changed = False
+            corners = simplify(path)
+            for a in range(len(corners) - 1):
+                for b in range(a + 1, min(len(corners), a + 4)):
+                    ia, ib = path.index(corners[a]), path.index(corners[b])
+                    for way in corner_ways(corners[a], corners[b]):
+                        if way == path[ia:ib + 1]:
+                            continue
+                        if any(h in free or (h[0] in CHIP_ROWS and over_chip(h[1], spans)) for h in way[1:-1]):
+                            continue
+                        new = path[:ia] + way + path[ib + 1:]
+                        value = score(new)
+                        if value < best - 1e-9:
+                            path, best, changed = new, value, True
+                            break
+                    if changed:
+                        break
+                if changed:
+                    break
+        paths[i] = path
 
 
 # Route every signal wire again until no wire gets any better
@@ -1091,6 +1188,7 @@ def route_all(wires: list[Wire], taken: set[Hole], spans: tuple, fast: bool = Fa
     # The slow pair search only runs while wires still cross, the build step tidies the rest
     if trouble_points(best.paths) and not fast:
         untangle(wires, taken, spans, best.paths)
+    flatten(wires, taken, spans, best.paths)
     used = {}
     best.crossings = best.overlaps = 0
     for i in sorted(best.paths):
@@ -1255,6 +1353,7 @@ def rewire(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> W
     for k, j in crossing_pairs(paths):
         if wires[k].net not in ("VCC", "GND") and wires[j].net not in ("VCC", "GND"):
             reroute_two(k, j, wires, taken, spans, paths)
+    flatten(wires, taken, spans, paths)
     used = {}
     crossings = overlaps = 0
     for i in sorted(paths):

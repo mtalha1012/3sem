@@ -9,7 +9,7 @@ from .model import CONST0, CONST1, Catalog, Circuit, Spec
 from .netlist import MORPH_KINDS
 from .place import PlacedChip, Placement, default_io, pin_nets
 from .verify import verify
-from .wire import rewire, wire
+from .wire import GIVE_UP_AT, rewire, wire
 
 Method = Literal["hc", "sa", "tabu"]
 
@@ -201,39 +201,93 @@ def route_key(p: Placement, w, cat: Catalog, mode: CostMode) -> tuple:
     return (w.unrouted + w.overlaps, w.crossings, cost(p, w, cat, mode).total)
 
 
-# Every small change PCB tools try when they untangle wires, in a fixed order
-# Pin swaps first, then gate swaps, then moving a gate to a free slot, then moving a switch or LED
-def swap_moves(c: Circuit, spec: Spec, p: Placement, cat: Catalog, morph: bool, strip_aware: bool):
+# The signals a gate reads and drives, the wires of these signals are the ones a move of the gate changes
+def gate_signals(c: Circuit, gi: int) -> tuple:
+    gate = c.gates[gi]
+    return tuple(x for x in (gate.a, gate.b, c.n_inputs + gi) if x is not None and x >= 0)
+
+
+# The signal a switch or LED is wired to
+def io_signals(c: Circuit, spec: Spec, name: str) -> tuple:
+    if name in spec.inputs:
+        return (spec.inputs.index(name),)
+    return (c.outputs[name],)
+
+
+# Wires shorter than this many holes in total are left alone when the board is clean, a change there cannot gain much
+MIN_FOCUS = 10
+
+
+# Keep the changes that touch long wires and try those first, a change may only shorten the wires it touches
+# While wires still cross every change stays, because any of them may untangle the board
+def focus_moves(c: Circuit, spec: Spec, moves: list, w) -> list:
+    from .wire import hole_distance, signal_names
+    names = signal_names(c, spec)
+    length: dict[str, float] = {}
+    for x in w.wires:
+        length[x.net] = length.get(x.net, 0.0) + sum(hole_distance(a, b) for a, b in zip(x.path, x.path[1:]))
+    ranked = []
+    for kind, signals, make in moves:
+        reach = sum(length.get(names.get(sid, ""), 0.0) for sid in set(signals))
+        if w.crossings + w.overlaps + w.unrouted == 0 and reach < MIN_FOCUS:
+            continue
+        ranked.append((kind, -reach, len(ranked), make))
+    ranked.sort()
+    return [m[3] for m in ranked]
+
+
+# Every small change PCB tools try when they untangle wires, in a fixed order, each one made only when it is called
+# Pin swaps first, then moving a switch or LED, then gate swaps, and last moving a gate to a free slot, which disturbs the most wires
+def swap_moves(c: Circuit, spec: Spec, p: Placement, cat: Catalog, morph: bool, strip_aware: bool) -> list:
+    moves = []
     gates = sorted(p.slot_of)
+
+    # Swap the input pins of one gate, a switch or LED on a swapped pin strip moves when its signal leaves
+    def pin_swap(gi):
+        q = copy_placement(p)
+        q.swapped ^= {gi}
+        return settle(c, spec, q, cat, strip_aware)
+
+    # Swap the slots of two gates of the same kind
+    def gate_swap(gi, gj):
+        q = copy_placement(p)
+        q.slot_of[gi], q.slot_of[gj] = q.slot_of[gj], q.slot_of[gi]
+        return settle(c, spec, q, cat, strip_aware)
+
+    # Move one gate to a free slot
+    def gate_move(gi, slot):
+        q = copy_placement(p)
+        q.slot_of[gi] = slot
+        return settle(c, spec, q, cat, strip_aware)
+
+    # Move one switch or LED to another strip
+    def io_move(name, strip):
+        q = copy_placement(p)
+        q.io_strip[name] = strip
+        return q
+
     for gi in gates:
         # A NOT on a XOR slot has its input and VCC on two pins that may swap too
         on_xor = gi in p.morphed and cat.chips[p.chips[p.slot_of[gi][0]].part].kind == "XOR"
         if c.gates[gi].b is not None or on_xor:
-            q = copy_placement(p)
-            q.swapped ^= {gi}
-            # A switch or LED may sit on one of the swapped pin strips, so it moves when its signal leaves
-            yield settle(c, spec, q, cat, strip_aware)
-    for gi in gates:
-        for gj in gates:
-            if gi < gj and c.gates[gi].kind == c.gates[gj].kind:
-                q = copy_placement(p)
-                q.slot_of[gi], q.slot_of[gj] = q.slot_of[gj], q.slot_of[gi]
-                yield settle(c, spec, q, cat, strip_aware)
-    for gi in gates:
-        taken = set(p.slot_of.values())
-        for slot in compatible_slots(c, p, cat, gi, morph):
-            if slot not in taken:
-                q = copy_placement(p)
-                q.slot_of[gi] = slot
-                yield settle(c, spec, q, cat, strip_aware)
+            moves.append((0, gate_signals(c, gi), lambda gi=gi: pin_swap(gi)))
+    # Switches and LEDs are cheap to move, so they come before the gates
     if strip_aware:
         legal = legal_io_strips(c, spec, p, cat, strip_aware)
         for name in spec.inputs + spec.outputs:
             for strip in legal[name]:
                 if strip != p.io_strip[name]:
-                    q = copy_placement(p)
-                    q.io_strip[name] = strip
-                    yield q
+                    moves.append((1, io_signals(c, spec, name), lambda name=name, strip=strip: io_move(name, strip)))
+    for gi in gates:
+        for gj in gates:
+            if gi < gj and c.gates[gi].kind == c.gates[gj].kind:
+                moves.append((2, gate_signals(c, gi) + gate_signals(c, gj), lambda gi=gi, gj=gj: gate_swap(gi, gj)))
+    taken = set(p.slot_of.values())
+    for gi in gates:
+        for slot in compatible_slots(c, p, cat, gi, morph):
+            if slot not in taken:
+                moves.append((3, gate_signals(c, gi), lambda gi=gi, slot=slot: gate_move(gi, slot)))
+    return moves
 
 
 # Bring the morphed gates and the switch and LED strips up to date after a gate moved
@@ -243,29 +297,47 @@ def settle(c: Circuit, spec: Spec, q: Placement, cat: Catalog, strip_aware: bool
     return q
 
 
+# Seconds the tidy search spends routing one change before it gives that change up
+MOVE_SECONDS = 1.0
+
+
 # Untangle the wires the way PCB tools do, by swapping pins and gates and moving gates and switches
 # Every change is tried in turn and judged by real routing, only the wires it disturbs are routed again
-# A change is kept when the board gets cleaner or cheaper, and the sweeps go on until no change helps or time runs out
+# A change is kept when the board gets cleaner or cheaper, then the search goes on from the next change instead of starting over
+# It stops after a whole round of changes without a gain, or when time runs out
+# A change that takes more than the move seconds to route is given up
 def swap_search(c: Circuit, spec: Spec, p: Placement, w, cat: Catalog, *, mode: CostMode = "price",
                 morph: bool = True, strip_aware: bool = True, until: float | None = None,
-                seconds: float = 25.0):
-    end = time.perf_counter() + seconds if until is None else until
+                seconds: float = 30.0, tries: int | None = None):
+    # The tidying stops after this many tried changes, the seconds are only a safety stop
+    end = time.perf_counter() + seconds
+    if until is not None:
+        end = min(end, until)
     best, best_wiring = p, w
     best_key = route_key(p, w, cat, mode)
-    improved = True
-    while improved and time.perf_counter() < end:
-        improved = False
-        for q in swap_moves(c, spec, best, cat, morph, strip_aware):
-            if time.perf_counter() > end:
-                break
-            try:
-                q_wiring = rewire(c, spec, q, cat, best_wiring)
-            except RuntimeError:
-                continue
-            key = route_key(q, q_wiring, cat, mode)
-            # The board is simulated before a change is kept, so a change can never break the circuit
-            if key < best_key and verify(spec, q, q_wiring, cat)[0]:
-                best, best_wiring, best_key = q, q_wiring, key
-                improved = True
-                break
+    moves = focus_moves(c, spec, swap_moves(c, spec, best, cat, morph, strip_aware), best_wiring)
+    place = 0
+    since_gain = 0
+    spent = 0
+    while moves and since_gain < len(moves) and time.perf_counter() < end and (tries is None or spent < tries):
+        spent += 1
+        make = moves[place % len(moves)]
+        place += 1
+        since_gain += 1
+        q = make()
+        # A change that takes too long to route is dropped, the good ones are quick
+        GIVE_UP_AT[0] = time.perf_counter() + MOVE_SECONDS
+        try:
+            q_wiring = rewire(c, spec, q, cat, best_wiring)
+        except RuntimeError:
+            continue
+        finally:
+            GIVE_UP_AT[0] = 0.0
+        key = route_key(q, q_wiring, cat, mode)
+        # The board is simulated before a change is kept, so a change can never break the circuit
+        if key < best_key and verify(spec, q, q_wiring, cat)[0]:
+            best, best_wiring, best_key = q, q_wiring, key
+            moves = focus_moves(c, spec, swap_moves(c, spec, best, cat, morph, strip_aware), best_wiring)
+            place = place % max(len(moves), 1)
+            since_gain = 0
     return best, best_wiring

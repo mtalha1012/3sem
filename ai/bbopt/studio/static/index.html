@@ -32,7 +32,9 @@
         <button id="solveBtn" class="btn primary go" title="Build it on a breadboard, Enter"><span id="solveLabel">Build</span></button>
       </div>
       <div class="ask-under">
+        <div class="live-mode" id="liveMode" style="display:none"><button type="button" data-m="sop" title="The smallest sum of products for the function">Simplest</button><button type="button" data-m="circuit" title="The formula the built circuit really computes, gate by gate">In circuit</button></div>
         <div class="simplest" id="live" aria-live="polite"></div>
+        <button class="more-btn" id="liveMore" type="button" title="Show all results" aria-label="Show all results"></button>
         <div class="expr-msgs" id="exprMsgs"></div>
       </div>
       <div class="landing-extra">
@@ -84,6 +86,7 @@
         <div class="stage-tools" id="zoomTools">
           <label class="check muted tool-board"><input type="checkbox" id="labelsToggle" checked> Pin labels</label>
           <label class="check muted tool-schem"><input type="checkbox" id="icToggle" checked> IC names</label>
+          <label class="check muted tool-schem"><input type="checkbox" id="insideToggle"> Inside chips</label>
           <label class="check muted"><input type="checkbox" id="glowToggle"> Glow live wires</label>
           <button class="btn small tool-board" id="fitBtn" title="Fit to view, F">Fit</button>
           <button class="fs-btn" id="saveImg" title="Save as picture" aria-label="Save as picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
@@ -92,6 +95,10 @@
       </div>
       <div class="stage" id="stage">
         <div class="progress"><span id="progressBar"></span></div>
+        <div class="zoom-controls" id="zoomControls">
+          <button class="zoom-btn" id="zoomIn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="zoom-btn" id="zoomOut" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        </div>
         <div class="view" id="view-board"></div>
         <div class="view hidden" id="view-schematic"></div>
         <div class="view hidden" id="view-kmap"></div>
@@ -149,6 +156,13 @@
   <div class="lib-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="libFilter" type="search" autofocus placeholder="Find an example, like adder or mux" aria-label="Find an example" autocomplete="off"></div>
   <div class="dlg-body">
     <div class="lib-list" id="libList"></div>
+  </div>
+</dialog>
+
+<dialog id="results" class="res-dlg">
+  <div class="dlg-head"><div class="dh-text"><b>All results</b><span>The simplest form of every output</span></div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>
+  <div class="dlg-body">
+    <div class="res-list" id="resList"></div>
   </div>
 </dialog>
 
