@@ -567,7 +567,7 @@ HOLE_GAPS = build_hole_gaps()
 # Avoid holds the gaps beside the end holes, a wire only squeezes out of its own hole there when it has no other way
 # Light holds the gaps between plugged holes that are not both ends of long wires, a wire may pass there for a small cost
 # The search runs on point numbers, which is several times faster than on row names, and gives the same paths
-def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+def search_points_uncached(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
                   allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
                   cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
                   thin: set[Hole] = frozenset(), window: tuple | None = None) -> list[Hole] | None:
@@ -759,6 +759,30 @@ def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
                 came_from[state] = (here, [])
                 push(frontier, (ng + guess_any(land, sid), ng, land, sid))
     return None
+
+
+# The same search is asked again and again while wires are tried in turn, so every answer is kept
+# The key holds everything the search reads, so a kept answer is exactly the answer a new search would give
+# A search dropped by the clock is never kept, because a later try may have more time
+SEARCH_CACHE: dict = {}
+SEARCH_CACHE_LIMIT = 4000
+
+
+def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+                  allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
+                  cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
+                  thin: set[Hole] = frozenset(), window: tuple | None = None) -> list[Hole] | None:
+    key = (tuple(starts), tuple(goals), frozenset(blocked), frozenset(used.items()), allow_overlap, spans,
+           frozenset(history.items()) if history else None, cross_cost, frozenset(avoid), frozenset(thin), window)
+    found = SEARCH_CACHE.get(key)
+    if found is not None:
+        return list(found)
+    found = search_points_uncached(starts, goals, blocked, used, allow_overlap, spans, history, cross_cost, avoid, thin, window)
+    if found is not None:
+        if len(SEARCH_CACHE) >= SEARCH_CACHE_LIMIT:
+            SEARCH_CACHE.clear()
+        SEARCH_CACHE[key] = tuple(found)
+    return found
 
 
 # The numbered points that lie over a chip body, worked out once for each layout of chips

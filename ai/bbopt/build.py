@@ -5,7 +5,7 @@ from pathlib import Path
 from .cost import CostBreakdown, CostMode, cost
 from .model import Catalog, Circuit, Spec
 from .netlist import prune
-from .parallel import run_jobs
+from .parallel import lanes, run_jobs
 from .place import Placement, place
 from .verify import verify
 from .wire import Wiring, wire, wire_length, wire_overlaps
@@ -16,12 +16,12 @@ IMPROVE_METHODS = ("none", "hc", "sa", "tabu")
 SEARCH_SHARE = 0.3
 # Wire orders tried on every placement
 ROUTE_SEEDS = 2
-# Tidy rounds, each keeps this many boards and tries this many changes on each, the weaker boards are dropped after a round
-TIDY_ROUNDS = ((3, 8), (2, 10))
+# Tidy rounds, each keeps this many of the best boards and the weaker boards are dropped after a round
+TIDY_ROUNDS = (3, 2)
+# Share of the time limit the tidy stage may use
+TIDY_SHARE = 0.4
 # Seconds a build without a time limit may spend, mostly on routing
 UNTIMED_SECONDS = 15.0
-# Seconds a board with crossings may go past the time limit
-OVERRUN = 10.0
 
 
 # One finished build with everything we know about it
@@ -47,24 +47,27 @@ def route_job(c: Circuit, spec: Spec, q: Placement, cat: Catalog, seed: int):
     return q, wire(c, spec, q, cat, route=True, seed=seed)
 
 
-# Untangle one routed board by swapping pins and gates for a fixed number of tries, also a job for a separate process
+# Untangle one routed board by swapping pins and gates for some seconds, also a job for a separate process
 def tidy_job(c: Circuit, spec: Spec, q: Placement, w: Wiring, cat: Catalog, mode: CostMode, morph: bool, strip_aware: bool,
-             tries: int):
+             seconds: float):
     from .improve import swap_search
-    return swap_search(c, spec, q, w, cat, mode=mode, morph=morph, strip_aware=strip_aware, tries=tries)
+    return swap_search(c, spec, q, w, cat, mode=mode, morph=morph, strip_aware=strip_aware, seconds=seconds)
 
 
 # Route every placement with every wire order at the same time, keep the best few and tidy only those
-# Every stage has a fixed amount of work, so the same circuit gives the same board every time
+# The tidy stage has a time limit, and it also stops when a whole sweep of changes gives nothing better
 def route_choices(c: Circuit, spec: Spec, choices: list[Placement], cat: Catalog, mode: CostMode,
-                  deadline: float | None, overrun: float, morph: bool, strip_aware: bool) -> tuple[Placement, Wiring]:
+                  seconds: float, morph: bool, strip_aware: bool) -> tuple[Placement, Wiring]:
     from .improve import route_key
     starts = [(q, seed) for seed in range(ROUTE_SEEDS) for q in choices]
     routed = run_jobs([(route_job, c, spec, q, cat, seed) for q, seed in starts])
     boards = routed
-    for keep, tries in TIDY_ROUNDS:
+    for keep in TIDY_ROUNDS:
         boards.sort(key=lambda r: route_key(r[0], r[1], cat, mode))
-        boards = run_jobs([(tidy_job, c, spec, q, w, cat, mode, morph, strip_aware, tries) for q, w in boards[:keep]])
+        chosen = boards[:keep]
+        # Boards that are tidied one after another each get a smaller part of the time of the round
+        each = max(1.0, TIDY_SHARE * seconds / len(TIDY_ROUNDS) * lanes(len(chosen)) / len(chosen))
+        boards = run_jobs([(tidy_job, c, spec, q, w, cat, mode, morph, strip_aware, each) for q, w in chosen])
     best = min(boards, key=lambda r: route_key(r[0], r[1], cat, mode))
     return best[0], best[1]
 
@@ -77,7 +80,7 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
         raise ValueError(f"unknown improvement method {improve}")
     start = time.perf_counter()
     # A build without a time limit still gets a fixed time for routing, so it never runs on and on
-    deadline = start + (UNTIMED_SECONDS if time_limit is None else time_limit)
+    seconds = UNTIMED_SECONDS if time_limit is None else time_limit
     c = prune(c)
     place_stats: dict = {}
     p = place(c, spec, cat, morph=morph, strip_aware=strip_aware, stats=place_stats)
@@ -97,7 +100,7 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
         elif cost(better, wire(c, spec, better, cat, route=False), cat, mode).total < cost(p, wire(c, spec, p, cat, route=False), cat, mode).total:
             choices = [better]
     if route:
-        p, w = route_choices(c, spec, choices, cat, mode, deadline, OVERRUN, morph, strip_aware)
+        p, w = route_choices(c, spec, choices, cat, mode, seconds, morph, strip_aware)
     else:
         p = choices[0]
         w = wire(c, spec, p, cat, route=False)

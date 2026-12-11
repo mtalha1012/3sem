@@ -1973,7 +1973,7 @@
   // What the solver does in order, and the share of the time each part takes
   function stagesFor(gates) {
     if (gates === "best") {
-      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.2], ["Evolve with genetic programming", 0.35], ["Place, route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
+      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.08], ["Evolve with genetic programming", 0.7], ["Place, route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
     }
     const search = ["astar", "ucs", "greedy", "cgp"].includes(gates);
     return [[`Choose gates, ${METHOD_NAMES[gates]}`, search ? 0.5 : 0.05], ["Place with backtracking", search ? 0.55 : 0.1], ["Route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
@@ -2000,18 +2000,38 @@
     $("solving").classList.remove("hidden");
     $("solvingTitle").textContent = `Building ${S.spec.name}`;
     $("solvingSub").textContent = quick ? "Placing and routing the wires, usually 10 to 40 seconds" : `Searching gates for ${seconds} s, then placing and routing the wires, ${{ 5: "about 10 to 40 s", 20: "about 30 to 70 s", 60: "about 1 to 2 min" }[seconds] || "a while"} in all`;
+    // The engine tells which step it is on, so the list shows real progress for the best method
+    let real = -1;
+    let stepStart = performance.now();
+    const poll = async () => {
+      try {
+        const r = await call("GET", "/api/progress");
+        if (r.data.stage !== real) {
+          stepStart = performance.now();
+        }
+        real = r.data.stage;
+      } catch (e) {
+        real = -1;
+      }
+    };
     const tick = () => {
       const f = Math.min(0.99, (performance.now() - started) / 1000 / budget);
-      $("progressBar").style.width = `${f * 100}%`;
+      // With the real step known, the bar sits at that step and creeps a little inside it
+      const inStep = Math.min(0.9, (performance.now() - stepStart) / 1000 / Math.max(5, seconds));
+      const shown = gates === "best" && real >= 0 ? Math.min(0.99, (real + inStep) / stages.length) : f;
+      $("progressBar").style.width = `${shown * 100}%`;
       let lo = 0;
+      let at = 0;
       $("solvingStages").innerHTML = stages.map(([label, hi]) => {
-        const state = f >= hi ? "done" : f >= lo ? "now" : "";
+        const k = at++;
+        const state = gates === "best" && real >= 0 ? (k < real ? "done" : k === real ? "now" : "") : f >= hi ? "done" : f >= lo ? "now" : "";
         lo = hi;
-        return `<li class="${state}">${esc(label)}</li>`;
+        return `<li class="${state}">${esc(label)}${state === "now" ? ` <small>${Math.round((performance.now() - started) / 1000)} s</small>` : ""}</li>`;
       }).join("");
     };
     tick();
-    S.solving = { controller, timer: setInterval(tick, 200) };
+    const pollTimer = gates === "best" ? setInterval(poll, 700) : null;
+    S.solving = { controller, timer: setInterval(tick, 200), pollTimer };
     renderButtons();
     status(`Solving ${S.spec.name}`);
     try {
@@ -2037,6 +2057,7 @@
       }
     } finally {
       clearInterval(S.solving.timer);
+      clearInterval(S.solving.pollTimer);
       S.solving = null;
       $("solving").classList.add("hidden");
       $("progressBar").style.width = "0";
