@@ -2090,9 +2090,7 @@
       r.proven ? "<span class=\"badge\">Fewest chips possible</span>" : "",
       S.fromCache ? "<span class=\"badge\">Saved build</span>" : "",
     ].join("");
-    const total = r.cost.total || 1;
     const parts = [["Chips", r.cost.chips, "var(--accent)"], ["Wires", r.cost.wires, "var(--ink-3)"], ["Failure risk", r.cost.risk, "var(--select)"]].filter((x) => x[1] > 0);
-    const bar = parts.map(([, v, c]) => `<span style="width:${(100 * v) / total}%;background:${c}"></span>`).join("");
     const legend = parts.map(([l, v, c]) => `<i style="background:${c}"></i><span>${l}</span><b>${pkr(v)}</b>`).join("");
     const bom = r.bill.map((b) => `<tr><td class="mono">${esc(b.part)}</td><td>${esc(b.kind)}</td><td class="num">${b.count}</td><td class="num">${pkr(b.price)}</td><td class="num">${pkr(b.count * b.price)}</td></tr>`).join("");
     const sel = selectedCard(r);
@@ -2101,7 +2099,7 @@
       <p class="facts">${count(r.chips.length, "chip", "chips")}, ${count(r.circuit.gates.length, "gate", "gates")}, ${r.wires.length} wires</p>
       <div class="badges">${badges}</div>${lead}</div>
       ${sel}
-      <div class="card side"><div class="card-head"><h2>Cost</h2><span class="count">${pkr(r.cost.total)}</span></div><div class="costbar">${bar}</div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
+      <div class="card side"><div class="card-head"><h2>Cost</h2><span class="count">${pkr(r.cost.total)}</span></div><div class="legend">${legend}</div>${r.cost.risk ? "<p class=\"hint\">Risk uses our own failure assumptions.</p>" : ""}</div>
       <div class="card side"><div class="card-head"><h2>Shopping list</h2><span class="count">${r.chips.length + r.wires.length}</span><button class="mini" data-export="bom">CSV</button></div><table class="bom"><thead><tr><th>Part</th><th>Gates</th><th class="num">Qty</th><th class="num">Each</th><th class="num">Total</th></tr></thead><tbody>${bom}<tr><td>Jumper</td><td>wire</td><td class="num">${r.wires.length}</td><td></td><td class="num">${pkr(r.cost.wires)}</td></tr></tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${pkr(r.cost.total)}</td></tr></tfoot></table>
       <p class="hint" style="margin-top:8px">Plus ${count(r.spec.inputs.length, "switch", "switches")}, ${count(r.spec.outputs.length, "LED", "LEDs")} and ${count(r.spec.outputs.length, "resistor", "resistors")} of 330 ohm.</p></div>
       <div class="card side"><div class="card-head"><h2>Download</h2></div><div class="exports">
