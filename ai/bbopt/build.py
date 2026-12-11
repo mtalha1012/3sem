@@ -8,7 +8,7 @@ from .netlist import prune
 from .parallel import lanes, run_jobs
 from .place import Placement, place
 from .verify import verify
-from .wire import Wiring, wire, wire_length, wire_overlaps
+from .wire import Wiring, polish, wire, wire_length, wire_overlaps
 
 # Wire improvement methods, none skips the step
 IMPROVE_METHODS = ("none", "hc", "sa", "tabu")
@@ -101,6 +101,11 @@ def build_circuit(c: Circuit, spec: Spec, cat: Catalog, *, morph: bool = True, s
             choices = [better]
     if route:
         p, w = route_choices(c, spec, choices, cat, mode, seconds, morph, strip_aware)
+        # A last look at every wire, kept only when the board stays correct and does not get worse
+        from .improve import route_key
+        looked = polish(c, spec, p, cat, w)
+        if verify(spec, p, looked, cat)[0] and route_key(p, looked, cat, mode) <= route_key(p, w, cat, mode):
+            w = looked
     else:
         p = choices[0]
         w = wire(c, spec, p, cat, route=False)
