@@ -138,16 +138,25 @@ function setTheme(theme) {
 function createMap(host) {
   const el = svg("svg", { class: "net", role: "img", "aria-label": "Physical network map" }, host);
   const map = { host, el, box: null, key: "", layers: {} };
-  for (const name of ["links", "paths", "nodes", "marks"]) {
+  for (const name of ["geo", "links", "paths", "nodes", "marks"]) {
     map.layers[name] = svg("g", { class: name }, el);
   }
   enablePanZoom(map);
+  addMapButtons(map);
+  new ResizeObserver(() => refitOnResize(map)).observe(host);
   return map;
 }
 
 // Turn a point on the screen into map units
 function toMapPoint(matrix, x, y) {
   return new DOMPoint(x, y).matrixTransform(matrix);
+}
+
+// Zoom the view box by a factor around a point in map units
+function zoomBox(map, factor, p) {
+  const b = map.box;
+  map.box = { x: p.x - (p.x - b.x) * factor, y: p.y - (p.y - b.y) * factor, w: b.w * factor, h: b.h * factor };
+  applyBox(map);
 }
 
 // Wheel zooms around the pointer, dragging pans, a double click fits the map
@@ -158,20 +167,38 @@ function enablePanZoom(map) {
     }
     ev.preventDefault();
     const p = toMapPoint(map.el.getScreenCTM().inverse(), ev.clientX, ev.clientY);
-    const factor = ev.deltaY > 0 ? 1.15 : 1 / 1.15;
-    const b = map.box;
-    map.box = { x: p.x - (p.x - b.x) * factor, y: p.y - (p.y - b.y) * factor, w: b.w * factor, h: b.h * factor };
-    applyBox(map);
+    zoomBox(map, ev.deltaY > 0 ? 1.15 : 1 / 1.15, p);
   }, { passive: false });
   let drag = null;
+  let pinch = null;
+  const touches = new Map();
   map.el.addEventListener("pointerdown", (ev) => {
     if (!map.box || ev.button !== 0) {
+      return;
+    }
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) {
+      const [p, q] = [...touches.values()];
+      pinch = Math.hypot(p.x - q.x, p.y - q.y);
+      drag = null;
       return;
     }
     const matrix = map.el.getScreenCTM().inverse();
     drag = { matrix, start: toMapPoint(matrix, ev.clientX, ev.clientY), box: { ...map.box }, id: ev.pointerId, moved: false };
   });
   map.el.addEventListener("pointermove", (ev) => {
+    if (touches.has(ev.pointerId)) {
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    }
+    if (pinch && touches.size === 2) {
+      const [p, q] = [...touches.values()];
+      const dist = Math.hypot(p.x - q.x, p.y - q.y);
+      const mid = toMapPoint(map.el.getScreenCTM().inverse(), (p.x + q.x) / 2, (p.y + q.y) / 2);
+      zoomBox(map, pinch / Math.max(dist, 1), mid);
+      pinch = dist;
+      hideTip();
+      return;
+    }
     if (!drag) {
       return;
     }
@@ -190,19 +217,111 @@ function enablePanZoom(map) {
     map.box = { ...drag.box, x: drag.box.x - dx, y: drag.box.y - dy };
     applyBox(map);
   });
-  const end = () => {
+  const end = (ev) => {
+    touches.delete(ev.pointerId);
+    if (touches.size < 2) {
+      pinch = null;
+    }
+    if (drag && drag.moved) {
+      map.dragged = true;
+      setTimeout(() => {
+        map.dragged = false;
+      }, 0);
+    }
     drag = null;
     map.host.classList.remove("dragging");
   };
+  map.el.addEventListener("click", (ev) => {
+    if (!ev.target.closest(".node, .lk") && !map.dragged && map.pin !== null && map.pin !== undefined) {
+      map.pin = null;
+      refreshFocus(map);
+    }
+  });
   map.el.addEventListener("pointerup", end);
   map.el.addEventListener("pointercancel", end);
   map.el.addEventListener("dblclick", () => fitMap(map));
 }
 
-// Write the current view box onto the map
+// Zoom in, zoom out and fit buttons
+function addMapButtons(map) {
+  const box = document.createElement("div");
+  box.className = "map-ctl";
+  const defs = [["in", "+", "Zoom in, key +"], ["out", "−", "Zoom out, key -"], ["fit", "⤢", "Fit the map, key F"]];
+  for (const [act, text, title] of defs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.textContent = text;
+    b.addEventListener("click", () => zoomKey(map, act));
+    box.appendChild(b);
+  }
+  map.host.appendChild(box);
+}
+
+// Zoom around the centre of the view, or fit
+function zoomKey(map, act) {
+  if (act === "fit") {
+    fitMap(map);
+  } else if (map.box) {
+    const b = map.box;
+    zoomBox(map, act === "in" ? 1 / 1.3 : 1.3, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  }
+}
+
+const MAX_ZOOM = 10;
+
+// The shape of the visible canvas, width over height
+function canvasAspect(map) {
+  const r = map.el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? r.width / r.height : 0;
+}
+
+// Keep the view inside the map: never zoomed out past the fit, never beyond the zoom limit, never off the edges
+function clampBox(map, b) {
+  const c = map.content;
+  const fit = map.fit;
+  if (!c || !fit) {
+    return b;
+  }
+  const w = Math.max(fit.w / MAX_ZOOM, Math.min(fit.w, b.w));
+  const h = (w * fit.h) / fit.w;
+  const x = w >= c.w ? c.x + c.w / 2 - w / 2 : Math.max(c.x, Math.min(c.x + c.w - w, b.x));
+  const y = h >= c.h ? c.y + c.h / 2 - h / 2 : Math.max(c.y, Math.min(c.y + c.h - h, b.y));
+  return { x, y, w, h };
+}
+
+// Write the current view box onto the map, after keeping it inside the canvas
 function applyBox(map) {
+  map.box = clampBox(map, map.box);
   const b = map.box;
+  map.el.classList.toggle("zoomed", Boolean(map.fit) && b.w < map.fit.w * 0.5);
   map.el.setAttribute("viewBox", `${b.x} ${b.y} ${b.w} ${b.h}`);
+}
+
+// The part of the plane that holds the whole network, in map units
+function contentRect() {
+  const network = state.network;
+  if (!network.geo) {
+    const f = planeFrame(network);
+    return { x: f.x0 - 90, y: f.y0 - 30, w: f.x1 - f.x0 + 120, h: f.y1 - f.y0 + 180 };
+  }
+  const pts = network.nodes.map((n) => nodeXY(n.id));
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const pad = 120;
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+}
+
+// Work out the fit view for the current canvas shape
+function computeFit(map) {
+  const c = map.content;
+  const aspect = canvasAspect(map);
+  const a = aspect || c.w / c.h;
+  const w = Math.max(c.w, c.h * a);
+  map.fit = { w, h: w / a, aspect, hidden: aspect === 0 };
 }
 
 // Show the whole network
@@ -210,17 +329,42 @@ function fitMap(map) {
   if (!state.network) {
     return;
   }
-  const xs = state.network.nodes.map((n) => n.x * 1000);
-  const ys = state.network.nodes.map((n) => n.y * 1000);
-  const pad = 50;
-  const x = Math.min(...xs) - pad;
-  const y = Math.min(...ys) - pad;
-  map.box = { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+  map.content = contentRect();
+  computeFit(map);
+  const c = map.content;
+  const f = map.fit;
+  map.box = { x: c.x + c.w / 2 - f.w / 2, y: c.y + c.h / 2 - f.h / 2, w: f.w, h: f.h };
+  applyBox(map);
+}
+
+// When the canvas changes shape keep the same part of the map in view
+function refitOnResize(map) {
+  if (!map.box || !map.fit || !state.network) {
+    return;
+  }
+  const aspect = canvasAspect(map);
+  if (aspect === 0 || aspect === map.fit.aspect) {
+    return;
+  }
+  if (map.fit.hidden) {
+    fitMap(map);
+    return;
+  }
+  const zoom = map.box.w / map.fit.w;
+  const cx = map.box.x + map.box.w / 2;
+  const cy = map.box.y + map.box.h / 2;
+  computeFit(map);
+  const w = zoom * map.fit.w;
+  const h = (w * map.fit.h) / map.fit.w;
+  map.box = { x: cx - w / 2, y: cy - h / 2, w, h };
   applyBox(map);
 }
 
 // Node size, smaller when there are many nodes
 function nodeRadius(network) {
+  if (network.geo) {
+    return 15;
+  }
   return network.nodes.length > 60 ? 8 : 12;
 }
 
@@ -232,7 +376,7 @@ function linkWidth(bw) {
 // The position of a physical node in map units
 function nodeXY(id) {
   const n = state.network.byId[id];
-  return [n.x * 1000, n.y * 1000];
+  return state.network.layout[id];
 }
 
 // Which virtual nodes each physical node holds, from the deployed requests
@@ -249,7 +393,8 @@ function holdings() {
 // Text about one physical node for the tooltip and the inspector
 function nodeText(n, held) {
   const name = n.label && n.label !== String(n.id) ? `p${n.id} ${n.label}` : `p${n.id}`;
-  const lines = [`CPU ${fmt(n.cpu, 0)} of ${fmt(n.cpuMax, 0)} free`];
+  const degree = state.network.links.filter((l) => l.a === n.id || l.b === n.id).length;
+  const lines = [`CPU ${fmt(n.cpu, 0)} of ${fmt(n.cpuMax, 0)} free`, `${degree} links`];
   if (held[n.id]) {
     lines.push(`Holds ${held[n.id].join(", ")}`);
   }
@@ -277,41 +422,282 @@ function hideTip() {
   $("tip").classList.add("hidden");
 }
 
+// The colour of a node from the share of its CPU in use, green when free, amber, red when busy
+function loadColor(used) {
+  const stops = [[0x22, 0xb0, 0x7d], [0xf0, 0xb4, 0x29], [0xd6, 0x45, 0x45]];
+  const x = Math.max(0, Math.min(1, used)) * 2;
+  const i = Math.min(1, Math.floor(x));
+  const f = x - i;
+  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+// The share of CPU in use on a node
+function cpuUsed(n) {
+  return n.cpuMax ? 1 - n.cpu / n.cpuMax : 0;
+}
+
+// Light up what the pointer, a pinned node or the search points at, and dim the rest
+function refreshFocus(map) {
+  let nodes = null;
+  let links = null;
+  let primary = null;
+  const id = map.hover !== null && map.hover !== undefined ? map.hover : map.pin;
+  if (id !== null && id !== undefined && map.adj && map.adj.has(id)) {
+    primary = id;
+    nodes = new Set([id, ...map.adj.get(id)]);
+    links = new Set(map.linkEls.filter((l) => l.a === id || l.b === id).map((l) => l.i));
+  } else if (map.hoverLink !== null && map.hoverLink !== undefined) {
+    const l = map.linkEls[map.hoverLink];
+    nodes = new Set([l.a, l.b]);
+    links = new Set([l.i]);
+  } else if (map.filterIds) {
+    nodes = map.filterIds;
+    links = new Set(map.linkEls.filter((l) => nodes.has(l.a) && nodes.has(l.b)).map((l) => l.i));
+  }
+  map.el.classList.toggle("focus", nodes !== null);
+  for (const [nid, g] of map.nodeEls) {
+    g.classList.toggle("hl", nodes !== null && nodes.has(nid));
+    g.classList.toggle("pri", primary === nid);
+  }
+  for (const l of map.linkEls) {
+    const on = links !== null && links.has(l.i);
+    if (on && !l.g.classList.contains("hl")) {
+      l.g.parentNode.appendChild(l.g);
+    }
+    l.g.classList.toggle("hl", on);
+  }
+}
+
+// The nodes that match the search box and the load filter, null when neither is used
+function filterIds() {
+  const q = $("node-search") ? $("node-search").value.trim().toLowerCase() : "";
+  const mode = $("node-mode") ? $("node-mode").value : "all";
+  if (!q && mode === "all") {
+    return null;
+  }
+  const ids = new Set();
+  for (const n of state.network.nodes) {
+    const names = [String(n.id), `p${n.id}`, String(n.label || "")].map((s) => s.toLowerCase());
+    const hit = !q || names.some((s) => (q.length <= 2 ? s === q : s.includes(q)));
+    const used = cpuUsed(n);
+    const fits = mode === "all" || (mode === "busy" && used >= 0.6) || (mode === "free" && used < 0.3);
+    if (hit && fits) {
+      ids.add(n.id);
+    }
+  }
+  return ids;
+}
+
+// Apply the search and filter to the main map, and say how many nodes match
+function applyFilter(center) {
+  const map = maps.main;
+  if (!state.network || !map.nodeEls) {
+    return;
+  }
+  map.filterIds = filterIds();
+  map.pin = null;
+  refreshFocus(map);
+  const note = $("node-found");
+  if (note) {
+    note.textContent = map.filterIds ? String(map.filterIds.size) : "";
+  }
+  if (center && map.filterIds && map.filterIds.size > 0 && map.box) {
+    const [x, y] = nodeXY([...map.filterIds][0]);
+    map.box = { ...map.box, x: x - map.box.w / 2, y: y - map.box.h / 2 };
+    applyBox(map);
+  }
+}
+
+// A link between two points as a path, bent a little on the plane and straight on the GEANT map
+function linkPath(p, q, a, b) {
+  let [x1, y1] = p;
+  let [x2, y2] = q;
+  if (a > b) {
+    [x1, y1, x2, y2] = [x2, y2, x1, y1];
+  }
+  const bend = state.network.geo ? 0 : 0.1;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  if (!bend) {
+    return `M${x1} ${y1}L${x2} ${y2}`;
+  }
+  const off = Math.min(60, bend * len);
+  const cx = (x1 + x2) / 2 - ((y2 - y1) / len) * off;
+  const cy = (y1 + y2) / 2 + ((x2 - x1) / len) * off;
+  return `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+// The frame of the coordinate plane around the nodes, in map units
+function planeFrame(network) {
+  const pts = network.nodes.map((n) => network.layout[n.id]);
+  const pad = 60;
+  return {
+    x0: Math.min(...pts.map((p) => p[0])) - pad, x1: Math.max(...pts.map((p) => p[0])) + pad,
+    y0: Math.min(...pts.map((p) => p[1])) - pad, y1: Math.max(...pts.map((p) => p[1])) + pad,
+  };
+}
+
+// Draw what lies under the network, the Europe map for GEANT and a coordinate plane for the others
+function drawGeo(map) {
+  const network = state.network;
+  const mode = network.geo ? "geo" : "plane";
+  map.el.classList.toggle("geo", mode === "geo");
+  map.el.classList.toggle("plane", mode === "plane");
+  const stamp = `${mode}-${network.topology}-${network.seed}`;
+  if (map.geoOn === stamp) {
+    return;
+  }
+  map.geoOn = stamp;
+  const layer = map.layers.geo;
+  layer.replaceChildren();
+  if (mode === "plane") {
+    drawPlane(map, layer, network);
+    return;
+  }
+  const data = window.GEANT_MAP;
+  svg("rect", { x: -20000, y: -20000, width: 40000, height: 40000, class: "sea" }, layer);
+  for (const d of data.graticule) {
+    svg("path", { d, class: "grat" }, layer);
+  }
+  for (const c of data.countries) {
+    const path = svg("path", { d: c.d, class: c.member ? "land member" : "land", "fill-rule": "evenodd" }, layer);
+    const title = svg("title", {}, path);
+    title.textContent = c.name;
+  }
+}
+
+// The coordinate plane, a framed canvas with a grid, axis ticks and a soft density glow under the nodes
+function drawPlane(map, layer, network) {
+  const f = planeFrame(network);
+  const uid = (drawPlane.count = (drawPlane.count || 0) + 1);
+  const defs = svg("defs", {}, layer);
+  const paper = svg("linearGradient", { id: `paper${uid}`, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  svg("stop", { offset: "0", class: "stop-a" }, paper);
+  svg("stop", { offset: "1", class: "stop-b" }, paper);
+  const dens = svg("radialGradient", { id: `dens${uid}` }, defs);
+  svg("stop", { offset: "0", class: "dens-a" }, dens);
+  svg("stop", { offset: "1", class: "dens-b" }, dens);
+  const clip = svg("clipPath", { id: `clip${uid}` }, defs);
+  svg("rect", { x: f.x0, y: f.y0, width: f.x1 - f.x0, height: f.y1 - f.y0, rx: 10 }, clip);
+  svg("rect", { x: f.x0, y: f.y0, width: f.x1 - f.x0, height: f.y1 - f.y0, rx: 10, fill: `url(#paper${uid})`, class: "paper" }, layer);
+  const inner = svg("g", { "clip-path": `url(#clip${uid})` }, layer);
+  for (const n of network.nodes) {
+    const [x, y] = network.layout[n.id];
+    svg("circle", { cx: x, cy: y, r: 130, fill: `url(#dens${uid})` }, inner);
+  }
+  for (let v = Math.ceil(f.x0 / 100) * 100; v <= f.x1; v += 100) {
+    svg("line", { x1: v, y1: f.y0, x2: v, y2: f.y1, class: v % 500 === 0 ? "grid major" : "grid" }, inner);
+    const t = svg("text", { x: v, y: f.y1 + 22, class: "tick", "text-anchor": "middle" }, layer);
+    t.textContent = (v / 1000).toFixed(1);
+    svg("line", { x1: v, y1: f.y1, x2: v, y2: f.y1 + 6, class: "tick-line" }, layer);
+  }
+  for (let v = Math.ceil(f.y0 / 100) * 100; v <= f.y1; v += 100) {
+    svg("line", { x1: f.x0, y1: v, x2: f.x1, y2: v, class: v % 500 === 0 ? "grid major" : "grid" }, inner);
+    const t = svg("text", { x: f.x0 - 12, y: v + 4, class: "tick", "text-anchor": "end" }, layer);
+    t.textContent = (v / 1000).toFixed(1);
+    svg("line", { x1: f.x0 - 6, y1: v, x2: f.x0, y2: v, class: "tick-line" }, layer);
+  }
+  svg("rect", { x: f.x0, y: f.y0, width: f.x1 - f.x0, height: f.y1 - f.y0, rx: 10, class: "frame" }, layer);
+  const xs = svg("text", { x: (f.x0 + f.x1) / 2, y: f.y1 + 46, class: "axis", "text-anchor": "middle" }, layer);
+  xs.textContent = "x position";
+  const ys = svg("text", { x: f.x0 - 46, y: (f.y0 + f.y1) / 2, class: "axis", "text-anchor": "middle", transform: `rotate(-90 ${f.x0 - 46} ${(f.y0 + f.y1) / 2})` }, layer);
+  ys.textContent = "y position";
+}
+
 // Draw links and nodes coloured by their free resources
 function drawNetwork(map) {
   const network = state.network;
   const key = `${network.topology}-${network.seed}`;
-  for (const layer of Object.values(map.layers)) {
-    layer.replaceChildren();
+  for (const [name, layer] of Object.entries(map.layers)) {
+    if (name !== "geo") {
+      layer.replaceChildren();
+    }
   }
   if (map.key !== key || !map.box) {
     map.key = key;
+    map.pin = null;
     fitMap(map);
   }
+  drawGeo(map);
   const r = nodeRadius(network);
   const held = holdings();
-  for (const link of network.links) {
+  map.nodeEls = new Map();
+  map.linkEls = [];
+  map.adj = new Map(network.nodes.map((n) => [n.id, new Set()]));
+  map.hover = null;
+  map.hoverLink = null;
+  const bwTop = Math.max(1, ...network.links.map((l) => l.bwMax || l.bw));
+  network.links.forEach((link, i) => {
     const [x1, y1] = nodeXY(link.a);
     const [x2, y2] = nodeXY(link.b);
-    const hit = svg("line", { x1, y1, x2, y2, class: "link-hit" }, map.layers.links);
-    svg("line", { x1, y1, x2, y2, class: "link", "stroke-width": linkWidth(link.bw) }, map.layers.links);
-    hit.addEventListener("mousemove", (ev) => showTip(ev, linkText(link)));
-    hit.addEventListener("mouseleave", hideTip);
-  }
-  const showLabels = network.nodes.length <= 60;
+    const t = Math.max(0, Math.min(1, link.bw / bwTop));
+    const g = svg("g", { class: "lk" }, map.layers.links);
+    const d = linkPath([x1, y1], [x2, y2], link.a, link.b);
+    const hit = svg("path", { d, class: "link-hit" }, g);
+    const line = svg("path", { d, class: "link", "stroke-width": (0.9 + 3.1 * t).toFixed(2) }, g);
+    line.style.setProperty("--t", t.toFixed(3));
+    map.linkEls.push({ i, a: link.a, b: link.b, g });
+    map.adj.get(link.a).add(link.b);
+    map.adj.get(link.b).add(link.a);
+    hit.addEventListener("mousemove", (ev) => {
+      showTip(ev, linkText(link));
+      if (map.hoverLink !== i) {
+        map.hoverLink = i;
+        refreshFocus(map);
+      }
+    });
+    hit.addEventListener("mouseleave", () => {
+      hideTip();
+      map.hoverLink = null;
+      refreshFocus(map);
+    });
+  });
+  const named = network.nodes.some((n) => n.label && n.label !== String(n.id));
+  map.el.classList.toggle("named", named && network.nodes.length <= 40);
   for (const n of network.nodes) {
     const [x, y] = nodeXY(n.id);
-    const used = n.cpuMax ? 1 - n.cpu / n.cpuMax : 0;
-    svg("circle", { cx: x, cy: y, r, class: "node-base" }, map.layers.nodes);
-    svg("circle", { cx: x, cy: y, r, class: "node-load", "fill-opacity": (0.08 + 0.85 * used).toFixed(3) }, map.layers.nodes);
-    const hit = svg("circle", { cx: x, cy: y, r: r + 2, class: "node-hit", tabindex: "-1" }, map.layers.nodes);
-    hit.addEventListener("mousemove", (ev) => showTip(ev, nodeText(n, held)));
-    hit.addEventListener("mouseleave", hideTip);
-    if (showLabels && n.label && n.label !== String(n.id)) {
-      const label = svg("text", { x: x + r + 3, y: y + 3, class: "label" }, map.layers.nodes);
-      label.textContent = n.label;
+    const g = svg("g", { class: "node" }, map.layers.nodes);
+    const color = loadColor(cpuUsed(n));
+    if (!network.geo) {
+      for (const [k, o] of [[2.6, 0.1], [1.7, 0.2]]) {
+        const halo = svg("circle", { cx: x, cy: y, r: r * k, class: "halo", "fill-opacity": o }, g);
+        halo.style.fill = color;
+      }
+    }
+    const base = svg("circle", { cx: x, cy: y, r, class: "node-base" }, g);
+    base.style.fill = color;
+    const hit = svg("circle", { cx: x, cy: y, r: r + 3, class: "node-hit", tabindex: "-1" }, g);
+    const text = n.label && n.label !== String(n.id) ? n.label : String(n.id);
+    const label = svg("text", { x: x + r + 3, y: y + 4, class: "label" }, g);
+    label.textContent = text;
+    map.nodeEls.set(n.id, g);
+    hit.addEventListener("mousemove", (ev) => {
+      showTip(ev, nodeText(n, held));
+      if (map.hover !== n.id) {
+        map.hover = n.id;
+        refreshFocus(map);
+      }
+    });
+    hit.addEventListener("mouseleave", () => {
+      hideTip();
+      map.hover = null;
+      refreshFocus(map);
+    });
+    hit.addEventListener("click", () => {
+      if (!map.dragged) {
+        map.pin = map.pin === n.id ? null : n.id;
+        refreshFocus(map);
+      }
+    });
+  }
+  if (map === maps.main) {
+    map.filterIds = filterIds();
+    const note = $("node-found");
+    if (note) {
+      note.textContent = map.filterIds ? String(map.filterIds.size) : "";
     }
   }
+  refreshFocus(map);
 }
 
 // Draw the paths and hosts of one answer in amber
@@ -321,8 +707,11 @@ function drawAnswer(map, result) {
   }
   const r = nodeRadius(state.network);
   for (const path of result.paths) {
-    const points = path.nodes.map((p) => nodeXY(p).join(",")).join(" ");
-    svg("polyline", { points, class: "path", "stroke-width": 2 + 3 * Math.min(1, path.bw / 50), opacity: 0.85 }, map.layers.paths);
+    let d = "";
+    for (let i = 1; i < path.nodes.length; i++) {
+      d += linkPath(nodeXY(path.nodes[i - 1]), nodeXY(path.nodes[i]), path.nodes[i - 1], path.nodes[i]);
+    }
+    svg("path", { d, class: "path", "stroke-width": 2 + 3 * Math.min(1, path.bw / 50), opacity: 0.85 }, map.layers.paths);
   }
   for (const [v, p] of result.slots) {
     const [x, y] = nodeXY(p);
@@ -1096,6 +1485,9 @@ function setNetwork(network) {
   for (const n of network.nodes) {
     network.byId[n.id] = n;
   }
+  const geo = window.GEANT_MAP && network.topology === "geant" ? window.GEANT_MAP.coords : null;
+  network.geo = Boolean(geo) && network.nodes.every((n) => geo[n.label]);
+  network.layout = network.geo ? Object.fromEntries(network.nodes.map((n) => [n.id, geo[n.label]])) : Object.fromEntries(network.nodes.map((n) => [n.id, [n.x * 1000, n.y * 1000]]));
   state.network = network;
 }
 
@@ -1278,6 +1670,16 @@ function bindEvents() {
       toast(error.message, "err");
     }
   });
+  $("node-search").addEventListener("input", () => applyFilter(false));
+  $("node-search").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      applyFilter(true);
+    } else if (ev.key === "Escape") {
+      ev.target.value = "";
+      applyFilter(false);
+    }
+  });
+  $("node-mode").addEventListener("change", () => applyFilter(false));
   document.addEventListener("keydown", onKey);
 }
 
@@ -1292,6 +1694,20 @@ function onKey(ev) {
   if (typing || ev.ctrlKey || ev.metaKey || ev.altKey) {
     return;
   }
+  if (state.view === "map" || state.view === "trace") {
+    const map = state.view === "trace" ? maps.trace : maps.main;
+    const keys = { "+": "in", "=": "in", "-": "out", "_": "out" };
+    if (keys[ev.key]) {
+      ev.preventDefault();
+      zoomKey(map, keys[ev.key]);
+      return;
+    }
+  }
+  if (ev.key === "/" && state.view === "map") {
+    ev.preventDefault();
+    $("node-search").focus();
+    return;
+  }
   const views = { 1: "map", 2: "trace", 3: "sim", 4: "results" };
   if (views[ev.key]) {
     showView(views[ev.key]);
@@ -1299,7 +1715,7 @@ function onKey(ev) {
     newRequest();
   } else if (ev.key === "d" || ev.key === "D") {
     deploy();
-  } else if (ev.key === "f" || ev.key === "F") {
+  } else if (ev.key === "f" || ev.key === "F" || ev.key === "0") {
     fitMap(state.view === "trace" ? maps.trace : maps.main);
   } else if (state.view === "trace") {
     const keys = {
