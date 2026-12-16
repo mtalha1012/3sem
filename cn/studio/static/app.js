@@ -390,6 +390,31 @@ function holdings() {
   return held;
 }
 
+// GEANT node codes with the ISO flag code and the full country name
+const COUNTRY = {
+  AT: ["at", "Austria"], BE: ["be", "Belgium"], BG: ["bg", "Bulgaria"], BY: ["by", "Belarus"],
+  CH: ["ch", "Switzerland"], CY: ["cy", "Cyprus"], CZ: ["cz", "Czechia"], DE: ["de", "Germany"],
+  DK: ["dk", "Denmark"], EE: ["ee", "Estonia"], ES: ["es", "Spain"], FI: ["fi", "Finland"],
+  FR: ["fr", "France"], GR: ["gr", "Greece"], EL: ["gr", "Greece"], HR: ["hr", "Croatia"],
+  HU: ["hu", "Hungary"], IE: ["ie", "Ireland"], IL: ["il", "Israel"], IS: ["is", "Iceland"],
+  IT: ["it", "Italy"], LT: ["lt", "Lithuania"], LU: ["lu", "Luxembourg"], LV: ["lv", "Latvia"],
+  MD: ["md", "Moldova"], ME: ["me", "Montenegro"], MK: ["mk", "North Macedonia"], MT: ["mt", "Malta"],
+  NL: ["nl", "Netherlands"], NO: ["no", "Norway"], PL: ["pl", "Poland"], PT: ["pt", "Portugal"],
+  RO: ["ro", "Romania"], RS: ["rs", "Serbia"], RU: ["ru", "Russia"], SE: ["se", "Sweden"],
+  SI: ["si", "Slovenia"], SL: ["si", "Slovenia"], SK: ["sk", "Slovakia"], TR: ["tr", "Turkey"],
+  UA: ["ua", "Ukraine"], UK: ["gb", "United Kingdom"], GB: ["gb", "United Kingdom"],
+};
+
+// The country of a node from its label, or null when it has none
+function countryOf(n) {
+  return n && COUNTRY[String(n.label || "").toUpperCase()] ? COUNTRY[String(n.label).toUpperCase()] : null;
+}
+
+// A small flag picture for an ISO code, served from our own flags folder
+function flagImg(iso) {
+  return iso ? `<img class="flag" src="flags/${iso}.svg" alt="" width="18" height="12">` : "";
+}
+
 // Text about one physical node for the tooltip and the inspector
 function nodeText(n, held) {
   const name = n.label && n.label !== String(n.id) ? `p${n.id} ${n.label}` : `p${n.id}`;
@@ -397,6 +422,10 @@ function nodeText(n, held) {
   const lines = [`CPU ${fmt(n.cpu, 0)} of ${fmt(n.cpuMax, 0)} free`, `${degree} links`];
   if (held[n.id]) {
     lines.push(`Holds ${held[n.id].join(", ")}`);
+  }
+  const country = countryOf(n);
+  if (country) {
+    return { title: `${country[1]}, ${name}`, flag: country[0], lines };
   }
   return { title: name, lines };
 }
@@ -409,12 +438,28 @@ function linkText(link) {
 // Show the tooltip near the pointer and the same facts in the inspector
 function showTip(ev, info) {
   const tip = $("tip");
-  tip.innerHTML = `<b>${esc(info.title)}</b><br>${info.lines.map(esc).join("<br>")}`;
+  const flag = flagImg(info.flag);
+  tip.innerHTML = `<b>${flag}${esc(info.title)}</b>${info.lines.map((l) => `<br>${esc(l)}`).join("")}`;
   tip.classList.remove("hidden");
-  tip.style.left = `${Math.min(ev.clientX + 14, window.innerWidth - 240)}px`;
-  tip.style.top = `${ev.clientY + 14}px`;
+  placeTip(tip, ev);
   $("hover").classList.remove("muted");
-  $("hover").innerHTML = `<dl class="kv"><dt>Item</dt><dd>${esc(info.title)}</dd>${info.lines.map((l) => `<dt></dt><dd>${esc(l)}</dd>`).join("")}</dl>`;
+  $("hover").innerHTML = `<dl class="kv"><dt>Item</dt><dd>${flag}${esc(info.title)}</dd>${info.lines.map((l) => `<dt></dt><dd>${esc(l)}</dd>`).join("")}</dl>`;
+}
+
+// Put the tooltip beside the pointer, flipping it to the other side near the window edges
+function placeTip(tip, ev) {
+  const w = tip.offsetWidth;
+  const h = tip.offsetHeight;
+  let x = ev.clientX + 14;
+  let y = ev.clientY + 14;
+  if (x + w > window.innerWidth - 8) {
+    x = ev.clientX - w - 14;
+  }
+  if (y + h > window.innerHeight - 8) {
+    y = ev.clientY - h - 14;
+  }
+  tip.style.left = `${Math.max(8, x)}px`;
+  tip.style.top = `${Math.max(8, y)}px`;
 }
 
 // Hide the tooltip
@@ -424,7 +469,7 @@ function hideTip() {
 
 // The colour of a node from the share of its CPU in use, green when free, amber, red when busy
 function loadColor(used) {
-  const stops = [[0x22, 0xb0, 0x7d], [0xf0, 0xb4, 0x29], [0xd6, 0x45, 0x45]];
+  const stops = [[0x10, 0xb9, 0x81], [0xf5, 0x9e, 0x0b], [0xef, 0x44, 0x44]];
   const x = Math.max(0, Math.min(1, used)) * 2;
   const i = Math.min(1, Math.floor(x));
   const f = x - i;
@@ -478,7 +523,8 @@ function filterIds() {
   }
   const ids = new Set();
   for (const n of state.network.nodes) {
-    const names = [String(n.id), `p${n.id}`, String(n.label || "")].map((s) => s.toLowerCase());
+    const country = countryOf(n);
+    const names = [String(n.id), `p${n.id}`, String(n.label || ""), country ? country[1] : ""].map((s) => s.toLowerCase());
     const hit = !q || names.some((s) => (q.length <= 2 ? s === q : s.includes(q)));
     const used = cpuUsed(n);
     const fits = mode === "all" || (mode === "busy" && used >= 0.6) || (mode === "free" && used < 0.3);
@@ -559,12 +605,34 @@ function drawGeo(map) {
   for (const d of data.graticule) {
     svg("path", { d, class: "grat" }, layer);
   }
+  // Small countries get a round land patch under them so their node sits on land
+  for (const code of ISLETS) {
+    const at = data.coords[code];
+    if (at) {
+      svg("circle", { cx: at[0], cy: at[1], r: nodeRadius(network) + 11, class: "islet" }, layer);
+    }
+  }
+  // The real country shapes go on top, so the true outline of a small island still shows
   for (const c of data.countries) {
     const path = svg("path", { d: c.d, class: c.member ? "land member" : "land", "fill-rule": "evenodd" }, layer);
-    const title = svg("title", {}, path);
-    title.textContent = c.name;
+    const code = Object.keys(COUNTRY).find((k) => COUNTRY[k][1] === countryName(c.name));
+    if (c.member && code) {
+      path.addEventListener("mousemove", (ev) => showTip(ev, { title: `${COUNTRY[code][1]}, ${code}`, flag: COUNTRY[code][0], lines: ["GEANT member"] }));
+      path.addEventListener("mouseleave", hideTip);
+    } else {
+      const title = svg("title", {}, path);
+      title.textContent = c.name;
+    }
   }
 }
+
+// The Natural Earth name of a country written the way our table writes it
+function countryName(name) {
+  return name === "Macedonia" ? "North Macedonia" : name;
+}
+
+// The GEANT countries too small on the map to hold a whole node
+const ISLETS = ["MT", "LU", "CY"];
 
 // The coordinate plane, a framed canvas with a grid, axis ticks and a soft density glow under the nodes
 function drawPlane(map, layer, network) {
@@ -634,7 +702,8 @@ function drawNetwork(map) {
     const g = svg("g", { class: "lk" }, map.layers.links);
     const d = linkPath([x1, y1], [x2, y2], link.a, link.b);
     const hit = svg("path", { d, class: "link-hit" }, g);
-    const line = svg("path", { d, class: "link", "stroke-width": (0.9 + 3.1 * t).toFixed(2) }, g);
+    const width = network.geo ? 1.2 + 3 * t : 0.9 + 3.1 * t;
+    const line = svg("path", { d, class: "link", "stroke-width": width.toFixed(2) }, g);
     line.style.setProperty("--t", t.toFixed(3));
     map.linkEls.push({ i, a: link.a, b: link.b, g });
     map.adj.get(link.a).add(link.b);
@@ -940,7 +1009,8 @@ function renderMapping() {
   let html = "";
   for (const [v, p] of r.slots) {
     const n = state.network.byId[p];
-    const extra = n.label && n.label !== String(n.id) ? ` ${esc(n.label)}` : "";
+    const country = countryOf(n);
+    const extra = n.label && n.label !== String(n.id) ? ` ${country ? flagImg(country[0]) : ""}${esc(n.label)}` : "";
     html += `<div class="row"><b>v${v}</b><span>&rarr;</span><span>p${p}${extra}</span></div>`;
   }
   html += `<div class="sub">Link paths</div>`;
