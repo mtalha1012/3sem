@@ -567,7 +567,7 @@ HOLE_GAPS = build_hole_gaps()
 # Avoid holds the gaps beside the end holes, a wire only squeezes out of its own hole there when it has no other way
 # Light holds the gaps between plugged holes that are not both ends of long wires, a wire may pass there for a small cost
 # The search runs on point numbers, which is several times faster than on row names, and gives the same paths
-def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+def search_points_uncached(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
                   allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
                   cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
                   thin: set[Hole] = frozenset(), window: tuple | None = None) -> list[Hole] | None:
@@ -761,6 +761,30 @@ def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], use
     return None
 
 
+# The same search is asked again and again while wires are tried in turn, so every answer is kept
+# The key holds everything the search reads, so a kept answer is exactly the answer a new search would give
+# A search dropped by the clock is never kept, because a later try may have more time
+SEARCH_CACHE: dict = {}
+SEARCH_CACHE_LIMIT = 4000
+
+
+def search_points(starts: list[Hole], goals: list[Hole], blocked: set[Hole], used: dict[Hole, str],
+                  allow_overlap: bool = False, spans: tuple = (), history: dict[Hole, float] | None = None,
+                  cross_cost: float = CROSS_COST, avoid: set[Hole] = frozenset(),
+                  thin: set[Hole] = frozenset(), window: tuple | None = None) -> list[Hole] | None:
+    key = (tuple(starts), tuple(goals), frozenset(blocked), frozenset(used.items()), allow_overlap, spans,
+           frozenset(history.items()) if history else None, cross_cost, frozenset(avoid), frozenset(thin), window)
+    found = SEARCH_CACHE.get(key)
+    if found is not None:
+        return list(found)
+    found = search_points_uncached(starts, goals, blocked, used, allow_overlap, spans, history, cross_cost, avoid, thin, window)
+    if found is not None:
+        if len(SEARCH_CACHE) >= SEARCH_CACHE_LIMIT:
+            SEARCH_CACHE.clear()
+        SEARCH_CACHE[key] = tuple(found)
+    return found
+
+
 # The numbered points that lie over a chip body, worked out once for each layout of chips
 @lru_cache(maxsize=256)
 def chip_points(spans: tuple) -> frozenset:
@@ -915,9 +939,6 @@ def plug_holes(s: Strip, free: set[Hole], others: set[Hole]) -> list[Hole]:
     holes = []
     for h in strip_holes(s):
         if h in free or h in others:
-            continue
-        # Another wire may not end up running between this hole and a plugged hole beside it
-        if others & gaps_beside({h}, free | {h}):
             continue
         holes.append(h)
     return holes
@@ -1418,6 +1439,32 @@ def rewire(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> W
             wires[i].steps = []
     count_used(board)
     return Wiring(wires, dict(board.used), io_hole, unrouted, crossings, overlaps)
+
+
+# Look at every signal wire once more on a finished board, so a wire end may slide to a closer hole of its strip
+# The tidy stage keeps old paths and looks again only at the wires it changed, so this catches the rest
+def polish(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> Wiring:
+    board, fresh, io_hole = lay_out(c, spec, p, cat)
+    taken = board.taken
+    # The pins and leads stay, the wire ends are the ones of the finished board
+    taken.difference_update({h for w in fresh for h in (w.a, w.b)})
+    wires = [Wire(w.a, w.b, list(w.path), w.net, list(w.steps)) for w in old.wires]
+    taken.update(h for w in wires for h in (w.a, w.b))
+    spans = tuple((chip.col, chip.col + 6) for chip in p.chips)
+    paths = {i: list(w.steps) for i, w in enumerate(wires) if w.steps}
+    straighten(wires, taken, spans, paths)
+    flatten(wires, taken, spans, paths)
+    used: dict[Hole, str] = {}
+    crossings = overlaps = 0
+    for i in sorted(paths):
+        x, y = mark_used(paths[i], used)
+        crossings += x
+        overlaps += y
+    for i, path in paths.items():
+        wires[i].steps = list(path)
+        wires[i].path = simplify(path)
+    count_used(board)
+    return Wiring(wires, dict(board.used), io_hole, old.unrouted, crossings, overlaps)
 
 
 # The hole itself when it is free, otherwise the first free hole of its strip

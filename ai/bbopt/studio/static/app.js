@@ -58,6 +58,7 @@
     playing: null,
     wireColour: "net",
     glow: false,
+    chipLevel: false,
     boxes: {},
   };
 
@@ -967,7 +968,9 @@
       out.push(`<rect class="chip-body" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="2.5"/>`);
       out.push(`<path d="M ${x0} ${(y0 + y1) / 2 - 5} a 5 5 0 0 1 0 10" fill="var(--board)" opacity="0.9"/>`);
       out.push(`<circle cx="${hx(c.col)}" cy="${y1 - 6}" r="1.8" fill="#8a919b"/>`);
-      out.push(`<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 3.5}" font-size="10.5" fill="#e9edf2" text-anchor="middle" font-family="var(--mono)" font-weight="600" pointer-events="none">${esc(c.part)} #${ci + 1}</text>`);
+      if (opt.names !== false) {
+        out.push(`<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2 + 3.5}" font-size="10.5" fill="#e9edf2" text-anchor="middle" font-family="var(--mono)" font-weight="600" pointer-events="none">${esc(c.part)} #${ci + 1}</text>`);
+      }
       if (opt.labels) {
         for (let pin = 1; pin <= 14; pin++) {
           const h = L.pinHole(c.col, pin);
@@ -1293,7 +1296,7 @@
       return;
     }
     const focusChip = S.pinned && S.pinned.kind === "chip" ? S.pinned.index : null;
-    view.innerHTML = `<div class="svg-host" id="boardHost">${boardSvg(r, { labels: $("labelsToggle").checked, focusChip })}</div>`;
+    view.innerHTML = `<div class="svg-host" id="boardHost">${boardSvg(r, { labels: $("labelsToggle").checked, names: $("icToggle").checked, focusChip })}</div>`;
     panZoom($("boardHost"), "board");
     bindBoard($("boardHost"), r);
   }
@@ -1401,7 +1404,16 @@
     const val = (sid) => (sid === "VCC" ? 1 : L.maskBit(r.signals[sid].mask, S.row));
     const palette = netColours(r);
     const nameOf = (sid) => (sid === "VCC" ? "VCC" : r.signals[sid].name);
-    const colourOf = (sid) => (sid === "VCC" ? "var(--vcc)" : palette[r.signals[sid].name] || "var(--ink-3)");
+    // Colour by net or by logic level, the same choice as the gate level view
+    const colourOf = (sid) => {
+      if (sid === "VCC") {
+        return "var(--vcc)";
+      }
+      if (S.wireColour === "logic") {
+        return val(sid) ? "var(--high)" : "var(--low)";
+      }
+      return palette[r.signals[sid].name] || "var(--ink-3)";
+    };
     const PITCH = 58;
     const SIDE = 28;
     const BW = SIDE * 2 + 6 * PITCH;
@@ -1472,12 +1484,18 @@
           const hi = sid !== undefined && val(sid);
           // The back of an OR gate curves in, so the leads must reach the curve and not stop at the corner
           const end = edge + sign * (kind === "XOR" ? -1.5 : kind === "OR" || kind === "NOR" ? 4.5 : 0) * SCALE;
+          if (hi && S.glow && sid !== "VCC") {
+            grp.push(`<path class="net-glow" d="M${x} ${yEdge} V${y} H${end}"/>`);
+          }
           grp.push(`<path class="ci-lead${hi ? " hi" : ""}" d="M${x} ${yEdge} V${y} H${end}" style="${sid === undefined ? "" : `stroke:${colourOf(sid)}`}"/>`);
           if (sid !== undefined) {
             grp.push(`<text class="ci-sig${hi ? " hi" : ""}" x="${x + 4}" y="${yEdge + dir * 14}">${esc(nameOf(sid))}</text>`);
           }
         });
         const ohi = outSid !== null && val(outSid);
+        if (ohi && S.glow) {
+          grp.push(`<path class="net-glow" d="M${tip} ${cy} H${px(outPin)} V${yEdge}"/>`);
+        }
         grp.push(`<path class="ci-lead${ohi ? " hi" : ""}" d="M${tip} ${cy} H${px(outPin)} V${yEdge}" style="${outSid === null ? "" : `stroke:${colourOf(outSid)}`}"/>`);
         if (outSid !== null) {
           grp.push(`<text class="ci-sig${ohi ? " hi" : ""}" x="${px(outPin) + 4}" y="${yEdge + dir * 14}">${esc(nameOf(outSid))}</text>`);
@@ -1510,7 +1528,7 @@
       view.innerHTML = emptyState("No schematic yet", "Press Build circuit to see the gates and how they sit on the chips.");
       return;
     }
-    if ($("insideToggle").checked) {
+    if (S.chipLevel) {
       renderChipInsides(view, r);
       return;
     }
@@ -1973,7 +1991,7 @@
   // What the solver does in order, and the share of the time each part takes
   function stagesFor(gates) {
     if (gates === "best") {
-      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.2], ["Evolve with genetic programming", 0.35], ["Place, route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
+      return [["Minimise with Quine-McCluskey and Petrick", 0.02], ["Search gate networks with A*", 0.08], ["Evolve with genetic programming", 0.7], ["Place, route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
     }
     const search = ["astar", "ucs", "greedy", "cgp"].includes(gates);
     return [[`Choose gates, ${METHOD_NAMES[gates]}`, search ? 0.5 : 0.05], ["Place with backtracking", search ? 0.55 : 0.1], ["Route and tidy the wires", 1], ["Check on the simulated board, under a millisecond", 1.01]];
@@ -2000,18 +2018,38 @@
     $("solving").classList.remove("hidden");
     $("solvingTitle").textContent = `Building ${S.spec.name}`;
     $("solvingSub").textContent = quick ? "Placing and routing the wires, usually 10 to 40 seconds" : `Searching gates for ${seconds} s, then placing and routing the wires, ${{ 5: "about 10 to 40 s", 20: "about 30 to 70 s", 60: "about 1 to 2 min" }[seconds] || "a while"} in all`;
+    // The engine tells which step it is on, so the list shows real progress for the best method
+    let real = -1;
+    let stepStart = performance.now();
+    const poll = async () => {
+      try {
+        const r = await call("GET", "/api/progress");
+        if (r.data.stage !== real) {
+          stepStart = performance.now();
+        }
+        real = r.data.stage;
+      } catch (e) {
+        real = -1;
+      }
+    };
     const tick = () => {
       const f = Math.min(0.99, (performance.now() - started) / 1000 / budget);
-      $("progressBar").style.width = `${f * 100}%`;
+      // With the real step known, the bar sits at that step and creeps a little inside it
+      const inStep = Math.min(0.9, (performance.now() - stepStart) / 1000 / Math.max(5, seconds));
+      const shown = gates === "best" && real >= 0 ? Math.min(0.99, (real + inStep) / stages.length) : f;
+      $("progressBar").style.width = `${shown * 100}%`;
       let lo = 0;
+      let at = 0;
       $("solvingStages").innerHTML = stages.map(([label, hi]) => {
-        const state = f >= hi ? "done" : f >= lo ? "now" : "";
+        const k = at++;
+        const state = gates === "best" && real >= 0 ? (k < real ? "done" : k === real ? "now" : "") : f >= hi ? "done" : f >= lo ? "now" : "";
         lo = hi;
-        return `<li class="${state}">${esc(label)}</li>`;
+        return `<li class="${state}">${esc(label)}${state === "now" ? ` <small>${Math.round((performance.now() - started) / 1000)} s</small>` : ""}</li>`;
       }).join("");
     };
     tick();
-    S.solving = { controller, timer: setInterval(tick, 200) };
+    const pollTimer = gates === "best" ? setInterval(poll, 700) : null;
+    S.solving = { controller, timer: setInterval(tick, 200), pollTimer };
     renderButtons();
     status(`Solving ${S.spec.name}`);
     try {
@@ -2037,6 +2075,7 @@
       }
     } finally {
       clearInterval(S.solving.timer);
+      clearInterval(S.solving.pollTimer);
       S.solving = null;
       $("solving").classList.add("hidden");
       $("progressBar").style.width = "0";
@@ -2104,7 +2143,6 @@
       <p class="hint" style="margin-top:8px">Plus ${count(r.spec.inputs.length, "switch", "switches")}, ${count(r.spec.outputs.length, "LED", "LEDs")} and ${count(r.spec.outputs.length, "resistor", "resistors")} of 330 ohm.</p></div>
       <div class="card side"><div class="card-head"><h2>Download</h2></div><div class="exports">
         <button class="dl" data-export="guide"><span class="dl-t"><b>Build guide</b><small>Step by step text, guide.txt</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
-        <button class="dl" data-export="svg"><span class="dl-t"><b>Board picture</b><small>Top view of the board, board.svg</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
         <button class="dl" data-export="bom"><span class="dl-t"><b>Parts list</b><small>What to buy, CSV for a spreadsheet</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
         <button class="dl" data-export="circuit"><span class="dl-t"><b>Circuit file</b><small>The function, to open again later</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
         <button class="dl" data-export="stats"><span class="dl-t"><b>Numbers</b><small>Wire length, chips and timing, stats.txt</small></span><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
@@ -2315,6 +2353,16 @@
     });
   }
 
+  // Show which level is chosen and hide the tools that only the gate level uses
+  function syncLevelSwitch() {
+    document.querySelectorAll("#levelSwitch button").forEach((b) => {
+      const on = (b.dataset.level === "chip") === S.chipLevel;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+    });
+    document.querySelector(".app").dataset.chip = S.chipLevel ? "1" : "0";
+  }
+
   // Wire up every control that does not belong to one view
   function bindAll() {
     $("viewTabs").onclick = (e) => {
@@ -2336,7 +2384,16 @@
     };
     $("labelsToggle").onchange = renderView;
     $("icToggle").onchange = renderView;
-    $("insideToggle").onchange = renderView;
+    $("levelSwitch").onclick = (e) => {
+      const b = e.target.closest("button[data-level]");
+      if (!b) {
+        return;
+      }
+      S.chipLevel = b.dataset.level === "chip";
+      syncLevelSwitch();
+      delete S.boxes.schematic;
+      renderView();
+    };
     document.addEventListener("click", (e) => {
       const c = e.target.closest("[data-copy]");
       if (c) {
@@ -2557,16 +2614,27 @@
         }
       }
     });
-    const colourTools = document.createElement("select");
+    const colourTools = document.createElement("div");
     colourTools.id = "wireColour";
+    colourTools.className = "seg";
+    colourTools.setAttribute("role", "group");
     colourTools.setAttribute("aria-label", "Wire colour");
-    colourTools.innerHTML = "<option value=\"net\">Colour wires by net</option><option value=\"logic\">Colour wires by logic level</option>";
-    colourTools.style.height = "26px";
-    colourTools.onchange = () => {
-      S.wireColour = colourTools.value;
+    colourTools.innerHTML = "<button type=\"button\" class=\"on\" data-colour=\"net\" title=\"Each net, a group of joined holes, gets its own colour\">Net</button><button type=\"button\" data-colour=\"logic\" title=\"Colour by logic level, 1 or 0 on the chosen input row\">Logic level</button>";
+    colourTools.onclick = (e) => {
+      const pick = e.target.closest("[data-colour]");
+      if (!pick) {
+        return;
+      }
+      S.wireColour = pick.dataset.colour;
+      colourTools.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === pick));
       renderView();
     };
+    const colourCap = document.createElement("span");
+    colourCap.className = "tool-cap";
+    colourCap.textContent = "Coloring";
     $("zoomTools").prepend(colourTools);
+    $("zoomTools").prepend(colourCap);
+    syncLevelSwitch();
     bindTable();
     bindCombine();
     bindSettings();
