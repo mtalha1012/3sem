@@ -300,6 +300,9 @@ input:focus, select:focus { outline: none; border-color: var(--ink-3); }
 .svg-host { width: 100%; height: 100%; cursor: grab; touch-action: none; position: relative; }
 .svg-host.dragging { cursor: grabbing; }
 .svg-host > svg { display: block; width: 100%; height: 100%; }
+.map-ctl { position: absolute; right: 12px; top: 12px; display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; z-index: 3; }
+.map-ctl button { width: 30px; height: 30px; padding: 0; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.map-ctl button:hover { border-color: var(--ink-3); }
 
 .map-legend, .trace-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--ink-2); }
 .map-legend { position: absolute; left: 12px; bottom: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 5px 10px; }
@@ -311,21 +314,27 @@ input:focus, select:focus { outline: none; border-color: var(--ink-3); }
 .lg-cand { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--select); }
 .lg-pruned { width: 10px; height: 10px; border-radius: 50%; background: var(--sunk); border: 1px dashed var(--ink-3); }
 
-.net .link { stroke: var(--link); stroke-linecap: round; }
+.net .link, .net .link-hit { fill: none; }
+.net .link { stroke: color-mix(in srgb, var(--link-hi) calc(var(--t, 0.5) * 100%), var(--link-lo)); stroke-linecap: round; opacity: 0.8; }
 .net .link-hit { stroke: transparent; stroke-width: 10; cursor: pointer; }
-.net .link-hit:hover + .link, .net .link.hover { stroke: var(--ink-2); }
-.net .node-base { fill: var(--panel); stroke: var(--ink-3); stroke-width: 1; }
-.net .node-load { fill: var(--load); pointer-events: none; }
+.net .lk:hover .link { stroke: var(--ink); opacity: 1; }
+.net .node-base { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; paint-order: stroke; }
 .net .node-hit { fill: transparent; cursor: pointer; }
-.net .node-hit:hover { stroke: var(--ink); stroke-width: 1.5; }
-.net .label { font-family: var(--mono); font-size: 10px; fill: var(--ink-2); pointer-events: none; }
+.net .node:hover .node-base { stroke-width: 3; }
+.net .label { display: none; font-family: var(--mono); font-size: 12px; font-weight: 600; fill: var(--ink); pointer-events: none; paint-order: stroke; stroke: var(--map); stroke-width: 3px; stroke-linejoin: round; }
+.net.named .label, .net.zoomed .label, .net .node.pri .label, .net.focus .node.hl .label { display: block; }
+.net .node, .net .lk { transition: opacity 0.15s; }
+.net.focus .node:not(.hl) { opacity: 0.16; }
+.net.focus .lk:not(.hl) { opacity: 0.07; }
+.net.focus .lk.hl .link { stroke: var(--ink); opacity: 1; stroke-width: 3; }
+.net.focus .node.pri .node-base { stroke-width: 3.5; }
 .net .path { fill: none; stroke: var(--select); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .net .host { fill: none; stroke: var(--select); pointer-events: none; }
 .net .vlabel { font-family: var(--mono); font-weight: 700; fill: var(--ink); pointer-events: none; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .net .flash-good { fill: var(--high-soft); stroke: var(--high); pointer-events: none; animation: fade 1.6s ease-out forwards; }
 .net .flash-bad { fill: var(--bad-soft); stroke: var(--bad); pointer-events: none; animation: fade 1.6s ease-out forwards; }
 @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
-.net.dim .link, .net.dim .node-base, .net.dim .node-load { opacity: 0.35; }
+.net.dim .lk, .net.dim .node { opacity: 0.35; }
 .net .cand { fill: none; stroke: var(--select); stroke-dasharray: 3 2; pointer-events: none; }
 .net .pruned { fill: var(--sunk); stroke: var(--ink-3); stroke-dasharray: 2 2; pointer-events: none; }
 .net .pruned-x { stroke: var(--ink-3); pointer-events: none; }
@@ -502,3 +511,41 @@ table.data { border-collapse: collapse; font-size: 12px; width: 100%; }
   .trace { grid-template-columns: 1fr; grid-template-rows: 45% 55%; }
   .statusbar .right { display: none; }
 }
+
+:root { --link-lo: #d3dae5; --link-hi: #26364d; }
+:root[data-theme="dark"] { --link-lo: #364152; --link-hi: #e2ecf8; }
+.lg-grad { display: inline-block; width: 44px; height: 8px; border-radius: 4px; border: 1px solid var(--rule); flex: none; }
+.lg-grad.node { background: linear-gradient(90deg, #22b07d, #f0b429, #d64545); }
+.lg-grad.link { background: linear-gradient(90deg, var(--link-lo), var(--link-hi)); }
+.node-search { width: 104px !important; flex: none; padding: 3px 8px; font-size: 12px; }
+#node-mode { width: auto; flex: none; font-size: 12px; padding: 3px 4px; }
+.found:not(:empty) { flex: none; min-width: 18px; text-align: center; font-size: 11px; font-weight: 700; color: var(--panel); background: var(--select); border-radius: 9px; padding: 1px 6px; }
+.views .tools { flex-wrap: nowrap; min-width: 0; }
+
+/* The GEANT base map */
+:root { --sea: #e3edf6; --land: #f6f4ee; --land-member: #ece8dc; --land-line: #b9b4a4; --grat: rgba(90, 120, 150, 0.22); --link-lo-geo: #9eacbf; }
+:root[data-theme="dark"] { --sea: #10161f; --land: #1d2430; --land-member: #263040; --land-line: #3d4858; --grat: rgba(140, 170, 200, 0.14); --link-lo-geo: #5b6a80; }
+.net .sea { fill: var(--sea); pointer-events: none; }
+.net .grat { fill: none; stroke: var(--grat); stroke-width: 0.8; vector-effect: non-scaling-stroke; pointer-events: none; }
+.net .land { fill: var(--land); stroke: var(--land-line); stroke-width: 0.7; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.net .land.member { fill: var(--land-member); }
+.net.geo .link { stroke: color-mix(in srgb, var(--link-hi) calc(var(--t, 0.5) * 100%), var(--link-lo-geo)); opacity: 0.9; }
+.net.geo .label { stroke: var(--panel); font-size: 20px; stroke-width: 4px; }
+
+/* The coordinate plane for the other networks */
+:root { --plane-a: #fbfcfe; --plane-b: #edf1f7; --frame: #aab4c3; --grid: rgba(70, 95, 130, 0.10); --grid-major: rgba(70, 95, 130, 0.2); --glow: #4f8cff; }
+:root[data-theme="dark"] { --plane-a: #1c2431; --plane-b: #111721; --frame: #3b475a; --grid: rgba(150, 175, 210, 0.07); --grid-major: rgba(150, 175, 210, 0.15); --glow: #6aa2ff; }
+.net .stop-a { stop-color: var(--plane-a); }
+.net .stop-b { stop-color: var(--plane-b); }
+.net .dens-a { stop-color: var(--glow); stop-opacity: 0.13; }
+.net .dens-b { stop-color: var(--glow); stop-opacity: 0; }
+.net .frame { fill: none; stroke: var(--frame); stroke-width: 1.4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.net .grid { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.net .grid.major { stroke: var(--grid-major); }
+.net .tick { font-family: var(--mono); font-size: 15px; fill: var(--ink-3); pointer-events: none; }
+.net .tick-line { stroke: var(--frame); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.net .axis { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--ink-3); pointer-events: none; }
+.net .paper { pointer-events: none; }
+.net .halo { pointer-events: none; }
+.net.plane .link { opacity: 0.7; }
+.net.plane .label { stroke: var(--plane-b); }

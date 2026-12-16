@@ -9,3 +9,9 @@ dsa/out/
 dsa/results/
 cn/results/
 !cn/results/final/
+*.pyc
+*.log
+.DS_Store
+Thumbs.db
+node_modules/
+.claude/

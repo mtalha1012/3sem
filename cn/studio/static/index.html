@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VNE Studio</title>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261215c">
 </head>
 <body>
 <div class="app">
@@ -83,6 +83,13 @@
             <button data-pick="a" aria-selected="true"><i class="key-a"></i>First</button>
             <button data-pick="b" aria-selected="false"><i class="key-b"></i>Second</button>
           </div>
+          <input id="node-search" class="node-search" type="search" placeholder="Find node  /" aria-label="Find a node by number or name" autocomplete="off">
+          <select id="node-mode" aria-label="Highlight nodes by load">
+            <option value="all">All nodes</option>
+            <option value="busy">Busy nodes</option>
+            <option value="free">Free nodes</option>
+          </select>
+          <span id="node-found" class="found" title="Nodes found"></span>
           <button class="btn small ghost" id="fit" title="Fit the map, key F">Fit</button>
         </div>
       </nav>
@@ -93,9 +100,10 @@
         <section class="view" id="view-map">
           <div class="svg-host" id="map-host"></div>
           <div class="map-legend" id="map-legend">
-            <span><i class="lg-node"></i>Darker node, less free CPU</span>
-            <span><i class="lg-link"></i>Thinner link, less free bandwidth</span>
+            <span><i class="lg-grad node"></i>CPU in use, free to busy</span>
+            <span><i class="lg-grad link"></i>Link bandwidth, low to high</span>
             <span><i class="lg-sel"></i>Answer shown</span>
+            <span>Hover or click a node to isolate it</span>
           </div>
         </section>
 
@@ -203,11 +211,12 @@
 
   <footer class="statusbar">
     <span id="status">Loading</span>
-    <span class="right">1 to 4 views, N new request, Ctrl Enter solve, D deploy, F fit</span>
+    <span class="right">1 to 4 views, N new request, Ctrl Enter solve, D deploy, F fit, + - zoom</span>
   </footer>
 </div>
 <div class="tip hidden" id="tip"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js"></script>
+<script src="geant-map.js?v=20261215c"></script>
+<script src="app.js?v=20261215c"></script>
 </body>
 </html>
