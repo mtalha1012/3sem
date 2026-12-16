@@ -14,22 +14,23 @@ LON0, LAT0 = 12.0, 52.0
 BOX = (-45.0, 15.0, 75.0, 80.0)   # lon min, lat min, lon max, lat max kept in the file
 
 # GEANT PoPs by the label in Geant.gml, latitude and longitude, the three without coordinates use their capital
+# PoPs on a coast or a border are moved a little inland so the whole dot sits on its own country
 POPS = {
-    "NL": (52.37403, 4.88969), "BE": (50.85045, 4.34878), "DK": (55.67594, 12.56553), "PL": (52.41667, 16.96667),
+    "NL": (52.2, 5.4), "BE": (50.85045, 4.34878), "DK": (56.2, 9.3), "PL": (52.41667, 16.96667),
     "DE": (50.11667, 8.68333), "CZ": (50.08804, 14.42076), "LU": (49.61167, 6.13), "FR": (48.85341, 2.3488),
     "CH": (46.94809, 7.44744), "IT": (45.46427, 9.18951), "UA": (50.4501, 30.5234), "MD": (47.0105, 28.8638),
-    "BG": (42.69751, 23.32415), "RO": (44.43225, 26.10626), "TR": (39.05901, 34.91155), "GR": (37.97945, 23.71622),
-    "CY": (35.16667, 33.36667), "IL": (31.5, 34.75), "MT": (35.90917, 14.42556), "BY": (53.9006, 27.5590),
-    "MK": (42.0, 21.43333), "ME": (42.44111, 19.26361), "HU": (47.49801, 19.03991), "SK": (48.14816, 17.10674),
-    "PT": (38.71667, -9.13333), "ES": (40.4165, -3.70256), "RS": (44.80401, 20.46513), "HR": (45.81444, 15.97798),
+    "BG": (42.69751, 23.32415), "RO": (44.43225, 26.10626), "TR": (39.05901, 34.91155), "GR": (39.4, 22.0),
+    "CY": (34.9, 32.75), "IL": (30.85, 34.8), "MT": (35.90917, 14.42556), "BY": (53.9006, 27.5590),
+    "MK": (41.6, 21.7), "ME": (42.85, 19.15), "HU": (47.49801, 19.03991), "SK": (48.74, 19.15),
+    "PT": (39.1, -8.4), "ES": (40.4165, -3.70256), "RS": (44.80401, 20.46513), "HR": (45.75, 16.35),
     "SL": (46.05108, 14.50513), "AT": (48.20849, 16.37208), "LT": (54.9, 23.9), "RU": (55.75222, 37.61556),
-    "IS": (64.13548, -21.89541), "IE": (53.34399, -6.26719), "UK": (51.50853, -0.12574), "NO": (62.0, 10.0),
-    "SE": (59.33258, 18.0649), "FI": (60.45148, 22.26869), "EE": (59.43696, 24.75353), "LV": (56.946, 24.10589),
+    "IS": (64.25, -20.7), "IE": (53.35, -7.0), "UK": (51.50853, -0.12574), "NO": (62.0, 10.0),
+    "SE": (59.45, 17.2), "FI": (60.75, 23.0), "EE": (59.1, 25.2), "LV": (56.85, 24.6),
 }
 MEMBER_NAMES = {
     "Netherlands", "Belgium", "Denmark", "Poland", "Germany", "Czechia", "Luxembourg", "France", "Switzerland", "Italy",
     "Ukraine", "Moldova", "Bulgaria", "Romania", "Turkey", "Greece", "Cyprus", "Israel", "Malta", "Belarus",
-    "North Macedonia", "Montenegro", "Hungary", "Slovakia", "Portugal", "Spain", "Serbia", "Croatia", "Slovenia",
+    "North Macedonia", "Macedonia", "Montenegro", "Hungary", "Slovakia", "Portugal", "Spain", "Serbia", "Croatia", "Slovenia",
     "Austria", "Lithuania", "Russia", "Iceland", "Ireland", "United Kingdom", "Norway", "Sweden", "Finland",
     "Estonia", "Latvia",
 }
