@@ -13,6 +13,8 @@ const state = {
   simTimer: null,
   flash: null,
   busy: false,
+  reqMode: "random",
+  manual: manualDefaults(),
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -59,8 +61,13 @@ function solverLabel(name) {
 }
 
 // Call the API and return its JSON, an error answer becomes an exception
-async function api(method, path) {
-  const response = await fetch(path, { method, cache: "no-store" });
+async function api(method, path, body) {
+  const options = { method, cache: "no-store" };
+  if (body !== undefined) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.error || `Status ${response.status}`);
@@ -277,7 +284,7 @@ function canvasAspect(map) {
   return r.width > 0 && r.height > 0 ? r.width / r.height : 0;
 }
 
-// Keep the view inside the map: never zoomed out past the fit, never beyond the zoom limit, never off the edges
+// Keep the view inside the map, not zoomed out past the fit, not beyond the zoom limit and not off the edges
 function clampBox(map, b) {
   const c = map.content;
   const fit = map.fit;
@@ -914,12 +921,21 @@ function renderHistory() {
 // The request card in the side panel
 function renderRequest() {
   const card = $("request-card");
-  const request = state.request;
+  const manual = state.reqMode === "manual";
+  const m = state.manual;
+  const draft = {
+    id: "draft",
+    nodes: m.cpus.map((cpu, i) => ({ id: i, cpu })),
+    links: m.links.filter(([a, b]) => a !== b && a < m.cpus.length && b < m.cpus.length).map(([a, b, bw]) => ({ a, b, bw })),
+    revenue: manualRevenue(m),
+  };
+  const request = manual ? draft : state.request;
   if (!request) {
     card.innerHTML = `<p class="hint">Make a request to see its virtual nodes and links.</p>`;
     return;
   }
-  card.innerHTML = `<div class="vnet-host"></div><div class="facts"><span>Request <b>${request.id}</b></span><span><b>${request.nodes.length}</b> nodes</span><span><b>${request.links.length}</b> links</span><span>Revenue <b>${fmt(request.revenue, 0)}</b></span></div>`;
+  const name = manual ? "<b>Draft</b> not used yet" : `Request <b>${request.id}</b>`;
+  card.innerHTML = `<div class="vnet-host"></div><div class="facts"><span>${name}</span><span><b>${request.nodes.length}</b> nodes</span><span><b>${request.links.length}</b> links</span><span>Revenue <b>${fmt(request.revenue, 0)}</b></span></div>`;
   drawRequest(card.querySelector(".vnet-host"), request, null);
 }
 
@@ -1569,6 +1585,228 @@ function clearResults() {
   loadTrace();
 }
 
+// What the seed does for each network, shown beside the seed field
+const SEED_HELP = {
+  waxman100: "Waxman is a random network. The seed drives the generator, so it decides where the nodes sit, which links join them and the CPU and bandwidth of each. Every seed gives a different network, and the same seed always gives the same one.",
+  geant: "GEANT is a real network, so its map is fixed. The 40 nodes sit at their real cities and the links are the real ones. The seed does not change the map, it only randomizes the CPU of each node and the bandwidth of each link. The same seed always gives the same values.",
+};
+
+// Show the seed explanation for the network chosen in the top bar
+function renderSeedHelp() {
+  const name = $("topology").value;
+  const text = SEED_HELP[name] || "The seed makes the network repeatable.";
+  $("seed-info").textContent = text;
+  $("net-seed").title = text;
+}
+
+// Open or close the seed explanation
+function toggleSeedHelp(open) {
+  const show = open === undefined ? $("seed-info").classList.contains("hidden") : open;
+  $("seed-info").classList.toggle("hidden", !show);
+  $("seed-help").setAttribute("aria-expanded", String(show));
+}
+
+// Request by hand
+const MANUAL_MAX_NODES = 20;
+const MANUAL_MAX_VALUE = 100;
+
+// The first request on offer in the manual form, a path of three nodes
+function manualDefaults() {
+  return { cpus: [10, 10, 10], links: [[0, 1, 10], [1, 2, 10]] };
+}
+
+// The first problem with the hand made request, an empty text when it is fine
+function manualProblem(m) {
+  const count = m.cpus.length;
+  const bad = (v) => !(Number.isFinite(v) && v > 0 && v <= MANUAL_MAX_VALUE);
+  const limit = `above 0 and at most ${MANUAL_MAX_VALUE}`;
+  const badCpu = m.cpus.findIndex(bad);
+  if (badCpu >= 0) {
+    return `CPU of v${badCpu} must be ${limit}`;
+  }
+  const seen = new Set();
+  for (const [a, b, bw] of m.links) {
+    if (a === b) {
+      return `Link v${a} to v${a} joins a node to itself`;
+    }
+    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+    if (seen.has(key)) {
+      return `Link v${Math.min(a, b)} to v${Math.max(a, b)} is listed twice`;
+    }
+    seen.add(key);
+    if (bad(bw)) {
+      return `Bandwidth of v${Math.min(a, b)} to v${Math.max(a, b)} must be ${limit}`;
+    }
+  }
+  const reach = new Set([0]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [a, b] of m.links) {
+      if (reach.has(a) !== reach.has(b)) {
+        reach.add(a);
+        reach.add(b);
+        grew = true;
+      }
+    }
+  }
+  return reach.size === count ? "" : "Every virtual node must be linked to the others, directly or through other nodes";
+}
+
+// The revenue of the hand made request, the CPU plus the bandwidth it asks for, as Virne counts it
+function manualRevenue(m) {
+  const sum = (list) => list.reduce((total, v) => total + (Number.isFinite(v) ? v : 0), 0);
+  return sum(m.cpus) + sum(m.links.map((l) => l[2]));
+}
+
+// Show the reason a request cannot be used in the right bar, an empty text hides it
+function showProblem(text, title) {
+  const box = $("req-problem");
+  box.classList.toggle("hidden", !text);
+  box.innerHTML = text ? `<b>${esc(title)}</b><span>${esc(text)}</span>` : "";
+}
+
+// Put a reason from the server in plain words
+function serverProblem(message) {
+  if (message.startsWith("No route")) {
+    return "The studio server is older than this page and does not know manual requests, stop it with Ctrl and C and start it again";
+  }
+  return message;
+}
+
+// Draw the form for a request typed by hand
+function renderManual() {
+  const m = state.manual;
+  const options = (selected) => m.cpus.map((_, i) => `<option value="${i}"${i === selected ? " selected" : ""}>v${i}</option>`).join("");
+  const nodes = m.cpus.map((cpu, i) => `
+    <div class="m-row">
+      <span class="m-name">v${i}</span>
+      <input type="number" min="1" max="${MANUAL_MAX_VALUE}" step="any" value="${cpu}" data-kind="cpu" data-i="${i}" aria-label="CPU of v${i}">
+      <button class="icon-btn small" data-remove-node="${i}" title="Remove v${i}" aria-label="Remove v${i}"${m.cpus.length <= 2 ? " disabled" : ""}>&times;</button>
+    </div>`).join("");
+  const links = m.links.map(([a, b, bw], i) => `
+    <div class="m-row">
+      <select data-kind="la" data-i="${i}" aria-label="First end of link ${i + 1}">${options(a)}</select>
+      <span class="m-dash">to</span>
+      <select data-kind="lb" data-i="${i}" aria-label="Second end of link ${i + 1}">${options(b)}</select>
+      <input type="number" min="1" max="${MANUAL_MAX_VALUE}" step="any" value="${bw}" data-kind="bw" data-i="${i}" aria-label="Bandwidth of link ${i + 1}">
+      <button class="icon-btn small" data-remove-link="${i}" title="Remove this link" aria-label="Remove link ${i + 1}">&times;</button>
+    </div>`).join("");
+  $("req-manual").innerHTML = `
+    <h3>Virtual nodes, CPU demand</h3>
+    ${nodes}
+    <button class="btn small ghost" id="m-add-node"${m.cpus.length >= MANUAL_MAX_NODES ? " disabled" : ""}>Add node</button>
+    <h3>Virtual links, bandwidth demand</h3>
+    ${links || '<p class="hint">No links yet.</p>'}
+    <button class="btn small ghost" id="m-add-link"${m.cpus.length < 2 ? " disabled" : ""}>Add link</button>
+    <div class="m-total">Revenue <b id="m-revenue"></b><span class="muted"> CPU plus bandwidth, as Virne counts it</span></div>
+    <button class="btn primary wide" id="m-use">Use this request</button>`;
+  refreshManual();
+}
+
+// Update the revenue, the message and the button while the numbers change
+function refreshManual() {
+  const m = state.manual;
+  const problem = manualProblem(m);
+  $("m-revenue").textContent = fmt(manualRevenue(m), 0);
+  $("m-use").title = problem;
+  showProblem(problem, "The request cannot be used yet");
+  renderRequest();
+  $("m-use").disabled = Boolean(problem) || state.busy;
+}
+
+// Read one edited field of the manual form back into the numbers
+function onManualInput(ev) {
+  const el = ev.target;
+  const i = Number(el.dataset.i);
+  const m = state.manual;
+  if (el.dataset.kind === "cpu") {
+    m.cpus[i] = el.valueAsNumber;
+  } else if (el.dataset.kind === "bw") {
+    m.links[i][2] = el.valueAsNumber;
+  } else if (el.dataset.kind === "la") {
+    m.links[i][0] = Number(el.value);
+  } else if (el.dataset.kind === "lb") {
+    m.links[i][1] = Number(el.value);
+  } else {
+    return;
+  }
+  refreshManual();
+}
+
+// Add or remove a node or a link, then draw the form again
+function onManualClick(ev) {
+  const m = state.manual;
+  const button = ev.target.closest("button");
+  if (!button) {
+    return;
+  }
+  if (button.id === "m-add-node" && m.cpus.length < MANUAL_MAX_NODES) {
+    m.cpus.push(10);
+    m.links.push([m.cpus.length - 2, m.cpus.length - 1, 10]);
+  } else if (button.id === "m-add-link") {
+    const used = new Set(m.links.map(([a, b]) => `${Math.min(a, b)}-${Math.max(a, b)}`));
+    for (let a = 0; a < m.cpus.length; a++) {
+      const b = (a + 1) % m.cpus.length;
+      if (a !== b && !used.has(`${Math.min(a, b)}-${Math.max(a, b)}`)) {
+        m.links.push([a, b, 10]);
+        break;
+      }
+    }
+    if (m.links.length === used.size) {
+      toast("Every pair of nodes is already linked", "err");
+    }
+  } else if (button.dataset.removeLink !== undefined) {
+    m.links.splice(Number(button.dataset.removeLink), 1);
+  } else if (button.dataset.removeNode !== undefined && m.cpus.length > 2) {
+    const gone = Number(button.dataset.removeNode);
+    m.cpus.splice(gone, 1);
+    m.links = m.links.filter(([a, b]) => a !== gone && b !== gone).map(([a, b, bw]) => [a > gone ? a - 1 : a, b > gone ? b - 1 : b, bw]);
+  } else if (button.id === "m-use") {
+    useManual();
+    return;
+  } else {
+    return;
+  }
+  renderManual();
+}
+
+// Switch between the random and the manual request form
+function setRequestMode(mode) {
+  state.reqMode = mode;
+  for (const btn of document.querySelectorAll("#req-mode button")) {
+    btn.setAttribute("aria-selected", String(btn.dataset.mode === mode));
+  }
+  $("req-random").classList.toggle("hidden", mode !== "random");
+  $("req-manual").classList.toggle("hidden", mode !== "manual");
+  if (mode === "manual") {
+    renderManual();
+  } else {
+    showProblem("");
+    renderRequest();
+  }
+}
+
+// Send the hand made request to the server and show it
+async function useManual() {
+  const m = state.manual;
+  await guarded(async () => {
+    try {
+      const data = await api("POST", "/api/request/manual", { nodes: m.cpus, links: m.links });
+      state.request = data.request;
+      clearResults();
+      status(`Request ${state.request.id} entered by hand, ${state.request.nodes.length} virtual nodes`);
+      renderAll();
+    } catch (error) {
+      showProblem(serverProblem(error.message), "The server refused this request");
+      throw error;
+    }
+  });
+  if (state.reqMode === "manual") {
+    renderRequest();
+  }
+}
+
 // Make a new request with the seed in the side panel
 async function newRequest() {
   await guarded(async () => {
@@ -1700,6 +1938,19 @@ function renderAll() {
 function bindEvents() {
   $("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
   $("new-request").addEventListener("click", newRequest);
+  for (const btn of document.querySelectorAll("#req-mode button")) {
+    btn.addEventListener("click", () => setRequestMode(btn.dataset.mode));
+  }
+  $("req-manual").addEventListener("input", onManualInput);
+  $("req-manual").addEventListener("change", onManualInput);
+  $("req-manual").addEventListener("click", onManualClick);
+  $("topology").addEventListener("change", renderSeedHelp);
+  $("seed-help").addEventListener("click", () => toggleSeedHelp());
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("#seed-info, #seed-help")) {
+      toggleSeedHelp(false);
+    }
+  });
   $("solve").addEventListener("click", solveBoth);
   $("reset").addEventListener("click", resetNetwork);
   $("fit").addEventListener("click", () => fitMap(state.view === "trace" ? maps.trace : maps.main));
@@ -1827,6 +2078,7 @@ async function init() {
     fillSolvers($("sim-b"), "nrm_rank", true);
     setNetwork(await api("GET", "/api/network"));
     $("topology").value = state.network.topology;
+    renderSeedHelp();
     $("net-seed").value = state.network.seed;
     state.request = (await api("GET", "/api/request")).request;
     renderAll();
