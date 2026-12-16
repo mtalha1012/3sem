@@ -11,8 +11,8 @@ BASELINES = ["nrm_rank", "grc_rank", "rw_rank", "ts_meta"]
 
 
 # Ask the API and fail the test unless the status is the expected one
-def call(method, path, status=200):
-    got, data = api.handle(method, path)
+def call(method, path, status=200, body=""):
+    got, data = api.handle(method, path, body)
     assert got == status, data
     json.dumps(data)
     return data
@@ -205,3 +205,19 @@ def test_server_answers_over_http():
     finally:
         http.shutdown()
         http.server_close()
+
+
+def test_manual_request_is_made_and_solved():
+    text = json.dumps({"nodes": [10, 20, 10], "links": [[0, 1, 10], [1, 2, 10]]})
+    data = call("POST", "/api/request/manual", body=text)["request"]
+    assert [n["cpu"] for n in data["nodes"]] == [10, 20, 10]
+    assert len(data["links"]) == 2
+    assert data["revenue"] == 60
+    assert call("GET", "/api/request")["request"]["revenue"] == 60
+    result = call("POST", "/api/solve?solver=csp_tabu")
+    assert result["request"] == data["id"]
+
+
+def test_manual_request_with_a_mistake_is_refused():
+    text = json.dumps({"nodes": [10, 10, 10], "links": [[0, 1, 10]]})
+    call("POST", "/api/request/manual", status=400, body=text)

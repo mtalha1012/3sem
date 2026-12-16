@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VNE Studio</title>
-<link rel="stylesheet" href="app.css?v=20261216e">
+<link rel="stylesheet" href="app.css?v=20261217a">
 </head>
 <body>
 <div class="app">
@@ -24,9 +24,11 @@
       <label for="topology">Network</label>
       <select id="topology"></select>
       <label for="net-seed">Seed</label>
-      <input id="net-seed" type="number" min="0" value="0">
+      <input id="net-seed" type="number" min="0" value="0" aria-describedby="seed-info">
+      <button class="icon-btn info-btn" id="seed-help" type="button" aria-label="What the seed does" aria-expanded="false" aria-controls="seed-info">i</button>
       <button class="btn small" id="reset" title="Start again with an empty network">Reset network</button>
     </div>
+    <div class="seed-pop hidden" id="seed-info" role="note"></div>
     <div class="spacer"></div>
     <span class="engine" id="engine" title=""><i></i><span>Virne</span></span>
     <button class="icon-btn" id="theme" title="Switch between light and dark" aria-label="Switch between light and dark">
@@ -39,11 +41,19 @@
       <div class="pane">
         <section class="side-sec">
           <h2>Request</h2>
-          <div class="field-row">
-            <label for="req-seed">Seed</label>
-            <input id="req-seed" type="number" min="0" value="1">
-            <button class="btn small" id="new-request" title="Make a request with this seed, key N">New request <kbd>N</kbd></button>
+          <div class="seg mini req-mode" id="req-mode" role="group" aria-label="How to make the request">
+            <button data-mode="random" aria-selected="true">Random</button>
+            <button data-mode="manual" aria-selected="false">Manual</button>
           </div>
+          <div id="req-random">
+            <div class="field-row">
+              <label for="req-seed">Seed</label>
+              <input id="req-seed" type="number" min="0" value="1">
+              <button class="btn small" id="new-request" title="Make a request with this seed, key N">New request <kbd>N</kbd></button>
+            </div>
+            <p class="hint">The seed picks the size, the CPU demands and the links of the request. The same seed on the same settings gives the same request.</p>
+          </div>
+          <div id="req-manual" class="hidden"></div>
           <div id="request-card" class="request-card">
             <p class="hint">Make a request to see its virtual nodes and links.</p>
           </div>
@@ -191,6 +201,7 @@
     </main>
 
     <aside class="panel inspector" id="inspector">
+      <div class="problem hidden" id="req-problem" role="alert"></div>
       <div class="summary" id="summary">
         <div class="muted">No answer yet</div>
       </div>
@@ -216,7 +227,7 @@
 </div>
 <div class="tip hidden" id="tip"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="geant-map.js?v=20261216e"></script>
-<script src="app.js?v=20261216e"></script>
+<script src="geant-map.js?v=20261217a"></script>
+<script src="app.js?v=20261217a"></script>
 </body>
 </html>
