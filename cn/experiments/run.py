@@ -38,6 +38,33 @@ def all_tasks(solvers, seeds, load):
     return tasks
 
 
+# The keys of runs that finished cleanly in an earlier results file
+def finished_keys(path):
+    done = set()
+    if not path.exists():
+        return done
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["note"] or not row["acceptance_rate"]:
+                continue
+            done.add((row["group"], row["solver"], row["topology"], float(row["rate"]), int(row["seed"])))
+    return done
+
+
+# The tasks that are not finished yet
+def remaining_tasks(tasks, path):
+    done = finished_keys(path)
+    return [t for t in tasks if t not in done]
+
+
+# Start a new results file, or keep the old rows when resuming
+def prepare_results(path, resume):
+    if resume and path.exists():
+        return
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        csv.DictWriter(f, fieldnames=FIELDS).writeheader()
+
+
 # The Hydra overrides for one run
 def overrides(task, requests, out):
     group, solver, topology, rate, seed = task
@@ -94,6 +121,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--solvers", nargs="*", default=BASELINES + OURS)
     parser.add_argument("--no-load", action="store_true", help="skip the arrival rate sweep")
+    parser.add_argument("--resume", action="store_true", help="keep finished rows in results.csv and run only the rest")
     parser.add_argument("--out", type=Path, default=CN_DIR / "results" / "run")
     args = parser.parse_args()
     if args.quick:
@@ -101,10 +129,11 @@ def main():
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     tasks = all_tasks(args.solvers, list(range(args.seeds)), not args.no_load)
-    print(f"{len(tasks)} runs of {args.requests} requests, {args.jobs} at a time", flush=True)
     results = args.out / "results.csv"
-    with open(results, "w", newline="", encoding="utf-8") as f:
-        csv.DictWriter(f, fieldnames=FIELDS).writeheader()
+    if args.resume:
+        tasks = remaining_tasks(tasks, results)
+    print(f"{len(tasks)} runs of {args.requests} requests, {args.jobs} at a time", flush=True)
+    prepare_results(results, args.resume)
     began = time.perf_counter()
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = [pool.submit(run_task, t, args.requests, args.out) for t in tasks]
