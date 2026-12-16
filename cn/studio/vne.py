@@ -153,6 +153,23 @@ def new_request(config, seed, request_id):
     return v_net
 
 
+# Build a request from numbers typed by hand, on top of a generated one so every Virne attribute exists
+def manual_request(config, request_id, cpus, links):
+    v_net = new_request(config, 0, request_id)
+    node_data = dict(v_net.nodes[next(iter(v_net.nodes))])
+    first = next(iter(v_net.edges))
+    link_data = dict(v_net.edges[first])
+    v_net.clear_edges()
+    v_net.remove_nodes_from(list(v_net.nodes))
+    for i, cpu in enumerate(cpus):
+        v_net.add_node(i, **{**node_data, "cpu": float(cpu)})
+    for a, b, bw in links:
+        v_net.add_edge(a, b, **{**link_data, "bw": float(bw)})
+    # The totals are cached on first use, so drop the old ones
+    v_net.__dict__.pop("total_resource_demand", None)
+    return v_net
+
+
 # The request as JSON
 def request_json(v_net, seed):
     nodes = [{"id": int(v), "cpu": float(v_net.nodes[v]["cpu"])} for v in v_net.nodes]

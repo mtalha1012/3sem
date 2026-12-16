@@ -2,7 +2,7 @@ import threading
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import vne
+from . import manual, vne
 from .sim import Simulation
 
 # Where the saved experiment results are read from, the command line can change it
@@ -59,6 +59,14 @@ class Studio:
         self.next_id += 1
         self.solutions = {}
         return vne.request_json(self.request, seed)
+
+    # Make a request from numbers typed by hand, which drops the solves of the old one
+    def manual_request(self, cpus, links):
+        self.request = vne.manual_request(self.config, self.next_id, cpus, links)
+        self.request_seed = None
+        self.next_id += 1
+        self.solutions = {}
+        return vne.request_json(self.request, None)
 
     # Solve the open request on the current network
     def solve(self, solver):
@@ -225,8 +233,8 @@ def handle(method, path, body=""):
     route = parts.path.rstrip("/")
     query = parse_qs(parts.query)
     try:
-        return 200, dispatch(method, route, query)
-    except BadInput as error:
+        return 200, dispatch(method, route, query, body)
+    except (BadInput, manual.ManualError) as error:
         return 400, {"error": str(error)}
     except NotFound:
         return 404, {"error": f"No route {method} {route}"}
@@ -235,7 +243,7 @@ def handle(method, path, body=""):
 
 
 # Pick the route, every change to the shared studio holds its lock
-def dispatch(method, route, query):
+def dispatch(method, route, query, body=""):
     if method == "GET" and route == "/api/info":
         return {"solvers": vne.SOLVERS, "topologies": vne.TOPOLOGIES, "virne": str(Path(vne.virne.__file__).parent),
                 "results": results()["available"]}
@@ -262,6 +270,9 @@ def dispatch(method, route, query):
             if s.request is None:
                 return {"request": None}
             return {"request": vne.request_json(s.request, s.request_seed)}
+        if method == "POST" and route == "/api/request/manual":
+            cpus, links = manual.parse_manual(body)
+            return {"request": s.manual_request(cpus, links)}
         if method == "POST" and route == "/api/request":
             return {"request": s.new_request(read_int(query, "seed", s.next_id, 0, MAX_SEED))}
         if method == "POST" and route == "/api/solve":

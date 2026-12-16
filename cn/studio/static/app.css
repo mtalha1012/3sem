@@ -1,13 +1,21 @@
 :root {
-  --paper: #eceff3;
-  --panel: #ffffff;
-  --panel-2: #f5f7f9;
-  --sunk: #e4e8ed;
-  --ink: #18212c;
-  --ink-2: #485462;
-  --ink-3: #7a8592;
-  --rule: #d5dbe2;
-  --rule-2: #e7ebef;
+  --primary: #fafafa;
+  --secondary: #ebebef;
+  --accent: #6d28d9;
+  --m-ink: #18212c;
+  --m-ink-2: #485462;
+  --m-ink-3: #7a8592;
+  --m-panel: #ffffff;
+  --m-rule: #d5dbe2;
+  --paper: var(--primary);
+  --panel: var(--primary);
+  --panel-2: color-mix(in srgb, var(--secondary) 45%, var(--primary));
+  --sunk: var(--secondary);
+  --ink: #121212;
+  --ink-2: color-mix(in srgb, #121212 74%, var(--primary));
+  --ink-3: color-mix(in srgb, #121212 52%, var(--primary));
+  --rule: color-mix(in srgb, var(--secondary) 82%, #121212);
+  --rule-2: var(--secondary);
   --high: #179a5b;
   --high-soft: rgba(23, 154, 91, 0.16);
   --low: #a3adb8;
@@ -25,7 +33,7 @@
   --bad-soft: rgba(196, 43, 28, 0.1);
   --good: #17784a;
   --good-soft: rgba(23, 120, 74, 0.1);
-  --btn: #18212c;
+  --btn: var(--accent);
   --btn-ink: #ffffff;
   --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
@@ -36,15 +44,23 @@
 }
 
 :root[data-theme="dark"] {
-  --paper: #12171e;
-  --panel: #1a2029;
-  --panel-2: #1f2631;
-  --sunk: #151a21;
-  --ink: #e7ecf2;
-  --ink-2: #aeb8c4;
-  --ink-3: #7b8694;
-  --rule: #2d3542;
-  --rule-2: #252c37;
+  --primary: #121212;
+  --secondary: #1e1e24;
+  --accent: #8b5cf6;
+  --m-ink: #e7ecf2;
+  --m-ink-2: #aeb8c4;
+  --m-ink-3: #7b8694;
+  --m-panel: #1a2029;
+  --m-rule: #2d3542;
+  --paper: var(--primary);
+  --panel: var(--primary);
+  --panel-2: color-mix(in srgb, var(--secondary) 55%, var(--primary));
+  --sunk: var(--secondary);
+  --ink: #fafafa;
+  --ink-2: color-mix(in srgb, #fafafa 76%, var(--primary));
+  --ink-3: color-mix(in srgb, #fafafa 52%, var(--primary));
+  --rule: color-mix(in srgb, var(--secondary) 80%, #fafafa);
+  --rule-2: var(--secondary);
   --high: #3ccf86;
   --high-soft: rgba(60, 207, 134, 0.18);
   --low: #4e5866;
@@ -60,8 +76,8 @@
   --bad-soft: rgba(255, 107, 91, 0.12);
   --good: #4fd394;
   --good-soft: rgba(79, 211, 148, 0.12);
-  --btn: #e7ecf2;
-  --btn-ink: #12171e;
+  --btn: var(--accent);
+  --btn-ink: #121212;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
@@ -81,7 +97,7 @@ body {
 
 button, input, select, textarea { font: inherit; color: inherit; }
 
-:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .mono { font-family: var(--mono); font-size: 12px; }
 .muted { color: var(--ink-3); }
@@ -272,7 +288,7 @@ input:focus, select:focus { outline: none; border-color: var(--ink-3); }
   white-space: nowrap;
 }
 .views > button:hover { color: var(--ink); }
-.views > button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.views > button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .views kbd { font: 10px var(--mono); color: var(--ink-3); margin-left: 5px; }
 .views .tools { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 5px 0; }
 
@@ -322,27 +338,27 @@ input:focus, select:focus { outline: none; border-color: var(--ink-3); }
 .net .link, .net .link-hit { fill: none; }
 .net .link { stroke: color-mix(in srgb, var(--link-hi) calc(var(--t, 0.5) * 100%), var(--link-lo)); stroke-linecap: round; opacity: 0.8; }
 .net .link-hit { stroke: transparent; stroke-width: 10; cursor: pointer; }
-.net .lk:hover .link { stroke: var(--ink); opacity: 1; }
-.net .node-base { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; paint-order: stroke; }
+.net .lk:hover .link { stroke: var(--m-ink); opacity: 1; }
+.net .node-base { fill: var(--m-panel); stroke: var(--m-ink); stroke-width: 1.6; paint-order: stroke; }
 .net .node-hit { fill: transparent; cursor: pointer; }
 .net .node:hover .node-base { stroke-width: 3; }
-.net .label { display: none; font-family: var(--mono); font-size: 12px; font-weight: 600; fill: var(--ink); pointer-events: none; paint-order: stroke; stroke: var(--map); stroke-width: 3px; stroke-linejoin: round; }
+.net .label { display: none; font-family: var(--mono); font-size: 12px; font-weight: 600; fill: var(--m-ink); pointer-events: none; paint-order: stroke; stroke: var(--map); stroke-width: 3px; stroke-linejoin: round; }
 .net.named .label, .net.zoomed .label, .net .node.pri .label, .net.focus .node.hl .label { display: block; }
 .net .node, .net .lk { transition: opacity 0.15s; }
 .net.focus .node:not(.hl) { opacity: 0.16; }
 .net.focus .lk:not(.hl) { opacity: 0.07; }
-.net.focus .lk.hl .link { stroke: var(--ink); opacity: 1; stroke-width: 3; }
+.net.focus .lk.hl .link { stroke: var(--m-ink); opacity: 1; stroke-width: 3; }
 .net.focus .node.pri .node-base { stroke-width: 3.5; }
 .net .path { fill: none; stroke: var(--select); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .net .host { fill: none; stroke: var(--select); pointer-events: none; }
-.net .vlabel { font-family: var(--mono); font-weight: 700; fill: var(--ink); pointer-events: none; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.net .vlabel { font-family: var(--mono); font-weight: 700; fill: var(--m-ink); pointer-events: none; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--m-panel); stroke-width: 3px; }
 .net .flash-good { fill: var(--high-soft); stroke: var(--high); pointer-events: none; animation: fade 1.6s ease-out forwards; }
 .net .flash-bad { fill: var(--bad-soft); stroke: var(--bad); pointer-events: none; animation: fade 1.6s ease-out forwards; }
 @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
 .net.dim .lk, .net.dim .node { opacity: 0.35; }
 .net .cand { fill: none; stroke: var(--select); stroke-dasharray: 3 2; pointer-events: none; }
-.net .pruned { fill: var(--sunk); stroke: var(--ink-3); stroke-dasharray: 2 2; pointer-events: none; }
-.net .pruned-x { stroke: var(--ink-3); pointer-events: none; }
+.net .pruned { fill: var(--sunk); stroke: var(--m-ink-3); stroke-dasharray: 2 2; pointer-events: none; }
+.net .pruned-x { stroke: var(--m-ink-3); pointer-events: none; }
 .net .tried { fill: none; stroke: var(--select); pointer-events: none; }
 .net .tried.bad, .net .host.bad { stroke: var(--bad); }
 .net .host.good { stroke: var(--high); }
@@ -461,7 +477,7 @@ table.data { border-collapse: collapse; font-size: 12px; width: 100%; }
 .statusbar .right { margin-left: auto; color: var(--ink-3); }
 
 .progress { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 5; overflow: hidden; pointer-events: none; }
-.progress span { display: block; height: 100%; width: 0; background: var(--select); transition: width 0.3s linear; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s linear; }
 .progress span.on { width: 85%; transition: width 6s cubic-bezier(0.1, 0.6, 0.2, 1); }
 
 .toast {
@@ -560,9 +576,9 @@ table.data { border-collapse: collapse; font-size: 12px; width: 100%; }
 .net .frame { fill: none; stroke: var(--frame); stroke-width: 1.4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .net .grid { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .net .grid.major { stroke: var(--grid-major); }
-.net .tick { font-family: var(--mono); font-size: 15px; fill: var(--ink-3); pointer-events: none; }
+.net .tick { font-family: var(--mono); font-size: 15px; fill: var(--m-ink-3); pointer-events: none; }
 .net .tick-line { stroke: var(--frame); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
-.net .axis { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--ink-3); pointer-events: none; }
+.net .axis { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--m-ink-3); pointer-events: none; }
 .net .paper { pointer-events: none; }
 .net .halo { pointer-events: none; }
 .net.plane .link { opacity: 0.7; }
@@ -578,3 +594,29 @@ table.data { border-collapse: collapse; font-size: 12px; width: 100%; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
   object-fit: cover;
 }
+
+/* Seed explanation and the manual request form */
+.info-btn { width: 20px; height: 20px; border-radius: 50%; font: italic 700 12px/1 var(--mono); padding: 0; display: inline-grid; place-items: center; color: var(--ink-2); border: 1px solid var(--rule); background: var(--panel); cursor: pointer; }
+.info-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+.topbar { position: relative; }
+.seed-pop { position: absolute; left: 190px; top: calc(100% + 6px); z-index: 20; width: 340px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: var(--r-md); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.req-mode { margin-bottom: 10px; }
+#req-manual h3 { margin: 10px 0 6px; }
+.m-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.m-row input { width: 74px; }
+.m-row select { width: 62px; }
+.m-name { width: 34px; font-family: var(--mono); color: var(--ink-2); }
+.m-dash { color: var(--ink-3); font-size: 12px; }
+.m-row .icon-btn { margin-left: auto; }
+.m-total { margin: 12px 0 4px; font-size: 12.5px; }
+
+.problem { display: flex; flex-direction: column; gap: 3px; margin: 10px 12px 0; padding: 9px 11px; font-size: 12.5px; line-height: 1.45; color: var(--bad); background: var(--bad-soft); border: 1px solid var(--bad); border-radius: var(--r-md); }
+.problem b { font-weight: 700; }
+
+/* Colour scheme, 60 percent primary, 30 percent secondary, 10 percent accent */
+.topbar, .statusbar, .views { background: var(--secondary); }
+.btn.primary:hover { filter: none; background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.request-card { margin-top: 14px; }
+#req-random .hint { margin-bottom: 0; }
+.views .btn.ghost:hover { background: var(--primary); }
+.views .seg { background: color-mix(in srgb, var(--secondary), var(--ink) 9%); }

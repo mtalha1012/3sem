@@ -1,19 +1,20 @@
-"""Build static/geant-map.js, the Europe base map and GEANT node positions for VNE Studio.
-
-Input: Natural Earth 50m countries (public domain) from the npm package world-atlas 2.0.2.
-Usage: python build_geant_map.py countries-50m.json geant-map.js
-"""
+# Build the Europe base map for the GEANT network, give it the countries file and the output file on the command line
+# The input is the Natural Earth countries from the world atlas package
 import json
 import math
 import re
 import sys
 
-R = 6371.0          # earth radius in km
-UNIT = 0.4          # map units per km
+# The earth radius in km
+R = 6371.0
+# Map units per km
+UNIT = 0.4
+# The centre of the projection
 LON0, LAT0 = 12.0, 52.0
-BOX = (-45.0, 15.0, 75.0, 80.0)   # lon min, lat min, lon max, lat max kept in the file
+# The longitude and latitude box kept in the file, west south east north
+BOX = (-45.0, 15.0, 75.0, 80.0)
 
-# GEANT PoPs by the label in Geant.gml, latitude and longitude, the three without coordinates use their capital
+# GEANT PoPs by their label in the Geant gml file, latitude and longitude, the three without coordinates use their capital
 # PoPs on a coast or a border are moved a little inland so the whole dot sits on its own country
 POPS = {
     "NL": (52.2, 5.4), "BE": (50.85045, 4.34878), "DK": (56.2, 9.3), "PL": (52.41667, 16.96667),
@@ -36,7 +37,7 @@ MEMBER_NAMES = {
 }
 
 
-# Lambert azimuthal equal area, the projection of the European standard map, x east and y south in map units
+# Lambert azimuthal equal area, the projection of the European standard map, x runs east and y runs south in map units
 def project(lon, lat):
     p, l = math.radians(lat), math.radians(lon - LON0)
     p0 = math.radians(LAT0)
@@ -71,7 +72,7 @@ def ring_points(arcs, ids):
     return pts
 
 
-# Cut a ring to a rectangle in longitude and latitude, Sutherland and Hodgman
+# Cut a ring to a rectangle in longitude and latitude with the Sutherland Hodgman method
 def clip_ring(pts, box):
     x0, y0, x1, y1 = box
     edges = [
@@ -96,7 +97,7 @@ def clip_ring(pts, box):
     return pts
 
 
-# Drop points that lie within a tolerance of the line between their neighbours, Douglas and Peucker
+# Drop points that lie within a tolerance of the line between their neighbours, the Douglas Peucker method
 def simplify(pts, tol):
     if len(pts) < 5:
         return pts
@@ -160,7 +161,7 @@ def main(src, dst):
     coords = {code: [round(v, 1) for v in project(lon, lat)] for code, (lat, lon) in POPS.items()}
     data = {"countries": countries, "graticule": graticule(), "coords": coords, "unit": UNIT}
     with open(dst, "w", encoding="utf-8") as f:
-        f.write("// Europe base map for the GEANT network, made by build_geant_map.py from Natural Earth 50m (public domain)\n")
+        f.write("// Europe base map for the GEANT network, made by the build script from Natural Earth data\n")
         f.write("window.GEANT_MAP = " + json.dumps(data, separators=(",", ":")) + ";\n")
     print(len(countries), "countries", len(open(dst, encoding="utf-8").read()) // 1024, "KB")
 
