@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import Iterable
 
 # A truth table is one integer, bit r is the output on input row r
@@ -9,7 +10,8 @@ def full_mask(n: int) -> int:
     return (1 << (1 << n)) - 1
 
 
-# Mask of the rows where input i is 1
+# Mask of the rows where input i is 1, remembered because the search asks again and again
+@lru_cache(maxsize=None)
 def var_mask(i: int, n: int) -> int:
     mask = 0
     for row in range(1 << n):

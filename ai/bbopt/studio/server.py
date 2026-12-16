@@ -1,5 +1,6 @@
 import json
 import mimetypes
+import os
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,7 +33,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(payload)
+        self.write_body(payload)
 
     # Send one file of the page, never anything outside the static folder
     def send_static(self) -> None:
@@ -48,7 +49,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(payload)
+        self.write_body(payload)
+
+    # The page may close a connection while we answer, that is not an error
+    def write_body(self, payload: bytes) -> None:
+        try:
+            self.wfile.write(payload)
+        except ConnectionError:
+            pass
 
     # Keep the console quiet apart from errors
     def log_message(self, format: str, *args) -> None:
@@ -64,6 +72,8 @@ def make_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServe
 
 # Start the server and open the page in the browser
 def serve(port: int = 8765, open_browser: bool = True) -> None:
+    # Builds use every core here, the result is the same as one core
+    os.environ.setdefault("BBOPT_PARALLEL", "1")
     server = make_server("127.0.0.1", port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Breadboard Studio is running at {url}, press Ctrl+C to stop")

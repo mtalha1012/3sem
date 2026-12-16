@@ -240,6 +240,9 @@ def handle(method: str, target: str, body: str) -> tuple[int, object]:
                 **catalog_json(parse_catalog(DEFAULT_CATALOG_TEXT)), "catalog_text": DEFAULT_CATALOG_TEXT,
                 "gates": GATES, "improve": IMPROVE, "modes": MODES}
         return 200, info
+    if route == ("GET", "/api/progress"):
+        from ..optimize import PROGRESS
+        return 200, dict(PROGRESS)
     if route == ("GET", "/api/library"):
         return 200, library_json()
     if route == ("GET", "/api/cached"):

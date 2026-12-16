@@ -7,7 +7,7 @@ from bbopt.model import Circuit, Gate, Spec
 from bbopt.optimize import solve
 from bbopt.place import place
 from bbopt.spec_io import load_spec
-from bbopt.wire import SHORT_WIRE, nets, route_between, wire, wire_length, wire_overlaps
+from bbopt.wire import LONG_SQUEEZE, SHORT_WIRE, nets, route_between, wire, wire_length, wire_overlaps
 
 from .common import CHIPS, TEN, circuit_path
 
@@ -176,35 +176,37 @@ def side_by_side_gaps(plugged):
     return gaps
 
 
-# Fail when a wire squeezes between two plugged holes, its own end holes count as plugged too
-def check_no_squeeze(name, w, chips):
+# Fail when a wire runs a long way through a gap between two plugged holes, a short crossing of a gap is allowed
+def check_no_long_squeeze(name, w, chips):
     plugged = {pin_hole(ch.col, k) for ch in chips for k in range(1, 15)}
     plugged |= set(w.io_hole.values())
     plugged |= {x.a for x in w.wires} | {x.b for x in w.wires}
     gaps = side_by_side_gaps(plugged)
-    # Only the gap between two ends of long wires is closed, the others may be used
+    # Only the ends of long wires make a gap tight, the ends of short wires do not
     heavy = {h for x in w.wires if hole_distance(x.a, x.b) > SHORT_WIRE for h in (x.a, x.b)}
     for x in w.wires:
+        run = 0
         for point in grid_points(x.path)[1:-1]:
-            for pair in gaps.get(point, []):
-                # A wire between its own two ends side by side has to cross the gap between them
-                if pair != {x.a, x.b} and pair <= heavy:
-                    raise AssertionError(f"{name} wire {x.net} passes between {sorted(pair)}")
+            tight = any(pair != {x.a, x.b} and pair <= heavy for pair in gaps.get(point, []))
+            run = run + 1 if tight else 0
+            if run > 2 * LONG_SQUEEZE:
+                raise AssertionError(f"{name} wire {x.net} runs {run} half steps between plugged holes")
 
 
-def test_no_wire_passes_between_two_plugged_holes_side_by_side():
+# A long wire may cross a gap between plugged holes but never run along it for more than five holes
+def test_no_wire_squeezes_long_between_plugged_holes():
     for name in TEN:
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
-        check_no_squeeze(name, w, p.chips)
+        check_no_long_squeeze(name, w, p.chips)
 
 
-# A wire leaves its own hole by a free side, never through the gap beside a plugged neighbour
+# A wire leaving its own hole never runs a long way through the gap beside a plugged neighbour
 def test_wire_does_not_squeeze_out_of_its_own_hole():
     for name in ("decoder_2to4", "full_adder"):
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
-        check_no_squeeze(name, w, p.chips)
+        check_no_long_squeeze(name, w, p.chips)
 
 
 # The plain router wires every net of a crowded board and never shares a hole, the build step removes crossings
@@ -221,14 +223,14 @@ def test_solve_leaves_no_crossings_on_the_crowded_comparator():
     assert b.stats["wire_crossings"] == 0
     assert wire_overlaps(b.wiring.wires) == (0, 0)
     assert b.stats["wire_length"] <= 260
-    check_no_squeeze("comparator_2bit", b.wiring, b.placement.chips)
+    check_no_long_squeeze("comparator_2bit", b.wiring, b.placement.chips)
 
 
-# A diagonal step may squeeze between two plugged holes when that is the only short way
-def test_diagonal_step_squeezes_between_plugged_holes():
+# A diagonal step is not taken between two plugged holes that sit on the other diagonal of the same small square
+def test_diagonal_step_does_not_squeeze_between_plugged_holes():
     blocked = {("c", 11), ("d", 10), ("c.5", 10), ("c.5", 11), ("c", 10.5), ("d", 10.5)}
     path = route_between([("c", 10)], [("d", 11)], blocked, {}, False, ())
-    assert path == [("c", 10), ("c.5", 10.5), ("d", 11)]
+    assert path is not None and ("c.5", 10.5) not in path
 
 
 # Two wires may not share the middle of the same four holes

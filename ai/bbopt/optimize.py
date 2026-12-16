@@ -1,4 +1,3 @@
-import os
 import time
 
 from .build import Build, build_circuit
@@ -7,38 +6,52 @@ from .cost import CostMode
 from .minimize import formula_circuit, sop_circuit
 from .model import Catalog, Circuit, Spec
 from .netlist import chip_bill, chip_cost, prune
-from .parallel import run_jobs
+from .parallel import lanes, run_jobs
 from .place import BoardFullError, board_capacity
 from .synth import synthesize
 
 # Share of the time limit for each stage, what is left goes to placing and routing
 SYNTH_SHARE = 0.15
-CGP_SHARE = 0.2
-# Genetic search rounds, each runs this many seeds for a fixed number of steps and keeps this many of the best circuits
-CGP_ROUNDS = ((2, 1, 8000), (1, 2, 8000)) if os.environ.get("BBOPT_FAST") == "1" else ((4, 1, 40000), (2, 2, 40000), (1, 4, 40000))
+CGP_SHARE = 0.5
+# Genetic search rounds, each runs this many seeds and keeps this many of the best circuits
+CGP_ROUNDS = ((4, 1), (2, 2), (1, 4))
+# A search stops when its cost has not got better for this many steps
+STALL_STEPS = 6000
 # Extra rounds a circuit that does not fit on the board may get
 CGP_EXTRA_ROUNDS = 3
 
 
-# One genetic search of a fixed number of steps, a job for a separate process
-def cgp_job(spec: Spec, cat: Catalog, start: Circuit, rng_seed: int, steps: int, morph: bool) -> Circuit:
-    return cgp_optimize(spec, cat, start, generations=steps, time_limit=1e9, rng_seed=rng_seed, morph=morph)[0]
+# One genetic search with a time limit, a job for a separate process
+def cgp_job(spec: Spec, cat: Catalog, start: Circuit, rng_seed: int, seconds: float, morph: bool) -> Circuit:
+    return cgp_optimize(spec, cat, start, generations=10 ** 9, time_limit=seconds, rng_seed=rng_seed, morph=morph,
+                        stall=STALL_STEPS)[0]
+
+
+# Which step of the build is running, the studio page reads it to show real progress
+PROGRESS = {"stage": 0}
 
 
 # Run seeded genetic searches at the same time and keep the cheapest after each round
-# A round has a number of circuits to start from, seeds for each and the steps, so the weak circuits are dropped early
-def evolve(spec: Spec, cat: Catalog, start: Circuit, seed: int, morph: bool) -> tuple[Circuit, list[float]]:
+# The rounds share the time, and the rounds stop early when one gives nothing better
+def evolve(spec: Spec, cat: Catalog, start: Circuit, seed: int, morph: bool, seconds: float) -> tuple[Circuit, list[float]]:
     best = [start]
     history = [chip_cost(start.gates, cat, morph)]
     rounds = list(CGP_ROUNDS)
     if sum(chip_bill(start.gates, cat, morph).values()) > board_capacity(spec):
-        rounds += [(1, 4, CGP_ROUNDS[-1][2])] * CGP_EXTRA_ROUNDS
-    for keep, seeds, steps in rounds:
-        jobs = [(cgp_job, spec, cat, c, seed * 100 + k * 10 + j, steps, morph) for k, c in enumerate(best) for j in range(seeds)]
+        rounds += [(1, 4)] * CGP_EXTRA_ROUNDS
+    for keep, seeds in rounds:
+        jobs_count = len(best) * seeds
+        # Jobs that run one after another each get a smaller part of the time of the round
+        each = max(0.5, seconds / len(rounds) * lanes(jobs_count) / jobs_count)
+        jobs = [(cgp_job, spec, cat, c, seed * 100 + k * 10 + j, each, morph) for k, c in enumerate(best) for j in range(seeds)]
         found = [prune(c) for c in run_jobs(jobs)] + best
         found.sort(key=lambda c: (chip_cost(c.gates, cat, morph), len(c.gates)))
+        before = history[-1]
         best = found[:keep]
         history.append(chip_cost(best[0].gates, cat, morph))
+        # No gain in this round means more rounds would not help
+        if history[-1] >= before - 1e-9 and len(history) > 2:
+            break
     return best[0], history
 
 
@@ -51,6 +64,7 @@ def circuit_key(c: Circuit) -> tuple:
 def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode = "price", morph: bool = True,
           strip_aware: bool = True, improve: str = "tabu", seed: int = 0, trace: dict | None = None) -> Build:
     began = time.perf_counter()
+    PROGRESS["stage"] = 0
     stats: dict[str, float] = {}
     # Which method made each candidate, in the same order as the candidates
     sources = ["sop"]
@@ -63,6 +77,7 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
     start_cost = min(chip_cost(c.gates, cat, morph) for c in starts)
 
     # Step 2, A star gate search with part of the time
+    PROGRESS["stage"] = 1
     t = time.perf_counter()
     found = synthesize(spec, cat, strategy="astar", k=3, time_limit=SYNTH_SHARE * time_limit,
                        upper_bound=start_cost, morph=morph)
@@ -73,9 +88,10 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
     sources += ["astar"] * len(found.circuits)
 
     # Step 3, genetic programming from the best circuit so far
+    PROGRESS["stage"] = 2
     t = time.perf_counter()
     start = min(candidates, key=lambda c: (chip_cost(c.gates, cat, morph), len(c.gates)))
-    evolved, cgp_history = evolve(spec, cat, start, seed, morph)
+    evolved, cgp_history = evolve(spec, cat, start, seed, morph, CGP_SHARE * time_limit)
     candidates.append(evolved)
     sources.append("cgp")
     stats["seconds_cgp"] = time.perf_counter() - t
@@ -94,6 +110,7 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
     stats["candidates"] = len(ordered)
 
     # Step 5, build candidates from cheapest chips up, and skip any whose chips alone cost more than the best build
+    PROGRESS["stage"] = 3
     t = time.perf_counter()
     best: Build | None = None
     best_k = -1
@@ -123,6 +140,7 @@ def solve(spec: Spec, cat: Catalog, *, time_limit: float = 60.0, mode: CostMode 
     stats["skipped"] = skipped
     stats["too_big"] = too_big
     stats["seconds_build"] = time.perf_counter() - t
+    PROGRESS["stage"] = 4
     if best is None:
         raise BoardFullError("no candidate circuit fits on one board and verifies")
 
