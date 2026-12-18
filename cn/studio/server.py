@@ -8,12 +8,13 @@ from . import api
 STATIC = Path(__file__).resolve().parent / "static"
 # Types for the few kinds of file the page is made of
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+         ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+         ".pdf": "application/pdf"}
 
 
 # Find the file for a page path, None when there is no such file
 def static_file(path):
-    name = path.split("?", 1)[0].lstrip("/") or "index.html"
+    name = path.split("?", 1)[0].lstrip("/") or "landing.html"
     if name.startswith("results/"):
         return api.result_file(name[len("results/"):])
     file = (STATIC / name).resolve()
