@@ -185,8 +185,17 @@ def test_simulation_rejects_bad_settings():
     call("POST", "/api/simulate?solvers=a,b,c", 400)
 
 
+def test_studio_opens_on_geant():
+    network = api.Studio()
+    assert network.topology == "geant"
+    assert len(network.points) == 40
+
+
 def test_static_files_stay_in_their_folder():
-    assert server.static_file("/").name == "index.html"
+    assert server.static_file("/").name == "landing.html"
+    assert server.static_file("/index.html").name == "index.html"
+    assert server.static_file("/paper.pdf").name == "paper.pdf"
+    assert server.TYPES[".pdf"] == "application/pdf"
     assert server.static_file("/app.js?v=1").name == "app.js"
     assert server.static_file("/../api.py") is None
     assert server.static_file("/results/../../api.py") is None

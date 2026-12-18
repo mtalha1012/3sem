@@ -34,7 +34,7 @@ class Studio:
     def __init__(self):
         self.lock = threading.Lock()
         self.simulation = None
-        self.reset("waxman100", 0)
+        self.reset("geant", 0)
 
     # Start again with a fresh network
     def reset(self, topology, seed):
