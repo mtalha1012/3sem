@@ -531,9 +531,9 @@ TEST(best_records_every_candidate) {
 
 TEST(catalog_override_changes_the_price) {
     std::string catalog = read_file_text(CHIPS);
-    size_t at = catalog.find("chip 7486 XOR 100");
+    size_t at = catalog.find("chip 7486 XOR 60");
     CHECK(at != std::string::npos);
-    catalog.replace(at, std::strlen("chip 7486 XOR 100"), "chip 7486 XOR 37");
+    catalog.replace(at, std::strlen("chip 7486 XOR 60"), "chip 7486 XOR 37");
     std::string body = "name x\ninputs A B\noutputs F\nexpr F = A^B\n@catalog\n" + catalog;
     JsonValue r = parse_json(ask("POST", "/api/solve?gates=formula", body).body);
     CHECK(near(r.get("cost").get("chips").num, 37));
@@ -585,6 +585,13 @@ TEST(info_lists_chips_and_methods) {
     CHECK(info.get("wire").has("price_per_wire"));
 }
 
+TEST(progress_gives_the_stage) {
+    HttpResponse r = ask("GET", "/api/progress", "");
+    CHECK_EQ(r.status, 200);
+    double stage = parse_json(r.body).get("stage").num;
+    CHECK(stage >= 0 && stage <= 4);
+}
+
 TEST(unknown_path_is_404) {
     CHECK_EQ(ask("GET", "/api/nothing").status, 404);
     CHECK_EQ(ask("GET", "/api/cached?id=../secret").status, 404);
@@ -597,12 +604,12 @@ TEST(page_files_come_only_from_the_ui_folder) {
     StudioPaths paths;
     paths.ui = "studio_test_ui";
     std::filesystem::create_directories(paths.ui);
-    write_file_text(paths.ui + "/index.html", "<title>Breadboard Studio</title>");
+    write_file_text(paths.ui + "/index.html", "<title>BreadWeaver</title>");
     write_file_text(paths.ui + "/app.css", "body {}");
     HttpResponse page = studio_handle(paths, "GET", "/", "");
     CHECK_EQ(page.status, 200);
     CHECK(page.type.find("text/html") == 0);
-    CHECK(page.body.find("Breadboard Studio") != std::string::npos);
+    CHECK(page.body.find("BreadWeaver") != std::string::npos);
     HttpResponse css = studio_handle(paths, "GET", "/app.css?v=2", "");
     CHECK_EQ(css.status, 200);
     CHECK(css.type.find("text/css") == 0);

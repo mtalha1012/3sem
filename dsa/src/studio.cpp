@@ -42,7 +42,7 @@ Vec<std::string> cost_modes() {
 
 Vec<std::string> library_names() {
     return {"half_adder", "full_adder", "half_subtractor", "comparator_2bit", "decoder_2to4",
-            "mux_2to1",   "majority_3", "parity_even_4",   "kmap_1",          "kmap_2"};
+            "mux_2to1",   "majority_3", "parity_even_4",   "dice",            "gray_to_binary"};
 }
 
 // Paths of the chip file, one library circuit and its saved build
@@ -485,7 +485,7 @@ static void write_slots(JsonWriter& w, const Build& b, const Catalog& cat) {
         w.int_field("slot", ref.slot);
         w.bool_field("morphed", p.morphed.contains(gi));
         w.key("inputs");
-        write_ints(w, slot.inputs);
+        write_ints(w, input_pins(slot, p.swapped.contains(gi)));
         w.int_field("output", slot.output);
         w.end_object();
     }
@@ -509,7 +509,15 @@ static void write_io(JsonWriter& w, const Build& b) {
     w.end_array();
 }
 
-// Every wire with its ends, the holes it runs over and its length
+// A grid point as the name of its row or lane and its column, lanes sit half way between two columns or rows
+static void write_point(JsonWriter& w, int point) {
+    w.begin_array();
+    w.string_value(line_name(point));
+    w.number(grid().col2[point] / 2.0);
+    w.end_array();
+}
+
+// Every wire with its ends, the corners of its path and its length
 static void write_wires(JsonWriter& w, const Wiring& wiring) {
     w.begin_array();
     for (const Wire& x : wiring.wires) {
@@ -521,11 +529,11 @@ static void write_wires(JsonWriter& w, const Wiring& wiring) {
         write_hole(w, x.b);
         w.key("path");
         w.begin_array();
-        for (const Hole& h : x.path) {
-            write_hole(w, h);
+        for (int point : x.path) {
+            write_point(w, point);
         }
         w.end_array();
-        w.int_field("length", wire_length(x));
+        w.number_field("length", wire_length(x));
         w.end_object();
     }
     w.end_array();
@@ -707,6 +715,8 @@ static std::string content_type(const std::string& name) {
         kind = "image/png";
     } else if (ext == ".ico") {
         kind = "image/x-icon";
+    } else if (ext == ".woff2") {
+        kind = "font/woff2";
     } else if (ext == ".txt") {
         kind = "text/plain";
     }
@@ -744,6 +754,13 @@ HttpResponse studio_handle(const StudioPaths& paths, const std::string& method, 
     HashMap<std::string, std::string> query = parse_query(query_text);
     if (method == "GET" && path == "/api/info") {
         return json_answer(200, info_json(paths));
+    }
+    if (method == "GET" && path == "/api/progress") {
+        JsonWriter w;
+        w.begin_object();
+        w.int_field("stage", build_stage);
+        w.end_object();
+        return json_answer(200, w.text());
     }
     if (method == "GET" && path == "/api/library") {
         return json_answer(200, library_json(paths));

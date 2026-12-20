@@ -54,7 +54,7 @@ std::string status_text(int status);
 // The whole answer as it goes on the wire, with Content Length and Connection close
 std::string response_text(const HttpResponse& r);
 
-// A small blocking HTTP server on the loopback address that answers one request at a time
+// A small HTTP server on the loopback address, every request is answered on its own thread
 class HttpServer {
 public:
     // Start listening, port 0 picks a free port, throws when the port cannot be used
@@ -66,7 +66,7 @@ public:
     // The port we really listen on
     int port() const { return port_; }
 
-    // Answer requests until the program is stopped
+    // Answer requests until the program is stopped, the handler is called from many threads at once
     void run(const HttpHandler& handler);
 
 private:

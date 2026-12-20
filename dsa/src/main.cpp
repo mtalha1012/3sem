@@ -10,6 +10,7 @@
 #include "src/guide.h"
 #include "src/minimize.h"
 #include "src/optimize.h"
+#include "src/parallel.h"
 #include "src/place.h"
 #include "src/spec_io.h"
 #include "src/studio.h"
@@ -217,6 +218,8 @@ static int run_studio(int argc, char** argv) {
         usage();
         return 2;
     }
+    // Builds use every core here, the search itself stays the same
+    use_threads = true;
     try {
         if (s.precompute) {
             precompute(s.paths, s.time);
@@ -224,7 +227,7 @@ static int run_studio(int argc, char** argv) {
         }
         HttpServer server(s.port);
         std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/";
-        std::cout << "Breadboard Studio is running at " << url << ", press Ctrl+C to stop" << std::endl;
+        std::cout << "BreadWeaver is running at " << url << ", press Ctrl+C to stop" << std::endl;
         if (s.open_browser) {
             open_in_browser(url);
         }

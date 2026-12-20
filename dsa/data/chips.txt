@@ -1,27 +1,39 @@
 # Chip list for the breadboard optimizer
-# PLACEHOLDER PRICES, every chip is 100 PKR until the shop receipt prices are filled in
+# All six chips use one standard price of 60 PKR, the average of the shop prices below rounded, since basic gate chips cost about the same
+# Shop prices checked on 11 December 2026, cheapest DIP listing per shop
+# Digilog, 7400 50, 7402 70, 7404 70, 7408 70, 7432 110, 7486 80
+# Electronicstore, 7400 50, 7402 50, 7404 45
+# Mreeco, 7400 40
+# Electrobes, 7400 40, 7402 45, 7408 40, 7486 60
+# Epro, 7400 50, 7402 50, 7404 50, 7408 50, 7432 55, 7486 50
+# Hallroadlahore, 7400 58, 7408 69
+# Rawlix, 7402 60, 7404 100, 7408 100, 7432 40, 7486 70
+# Electronation, 7432 44, 7486 61
+# Ampflick, 7432 70
 # Failure chances and the repair cost are our own assumptions, not measured
 # Line format is chip, part, gate kind, price in PKR, failure chance
 # A slot is written as input pins, then the output pin after the arrow sign
 # Every chip has VCC on pin 14 and GND on pin 7
 
-chip 7400 NAND 100 0.02
+chip 7400 NAND 60 0.02
 slots 7400 1,2>3 4,5>6 9,10>8 12,13>11
 
-chip 7402 NOR 100 0.02
+chip 7402 NOR 60 0.02
 slots 7402 2,3>1 5,6>4 8,9>10 11,12>13
 
-chip 7404 NOT 100 0.02
+chip 7404 NOT 60 0.02
 slots 7404 1>2 3>4 5>6 9>8 11>10 13>12
 
-chip 7408 AND 100 0.02
+chip 7408 AND 60 0.02
 slots 7408 1,2>3 4,5>6 9,10>8 12,13>11
 
-chip 7432 OR 100 0.02
+chip 7432 OR 60 0.02
 slots 7432 1,2>3 4,5>6 9,10>8 12,13>11
 
-chip 7486 XOR 100 0.02
+chip 7486 XOR 60 0.02
 slots 7486 1,2>3 4,5>6 9,10>8 12,13>11
 
 # Wire line is price per wire, price per hole of length, failure chance, repair cost in PKR
-wire 2 0.1 0.01 50
+# Hard jumper wire from Digilog, 50 for ten 1 m wires, so 5 per metre
+# A hole is about two and a half mm of wire, each wire also uses about 2 cm for its stripped ends
+wire 0.1 0.013 0.01 30

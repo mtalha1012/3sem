@@ -155,3 +155,14 @@ std::string fixed(double x, int decimals) {
     std::snprintf(buffer, sizeof(buffer), "%.*f", decimals, x);
     return buffer;
 }
+
+std::string short_number(double x) {
+    std::string s = fixed(x, 2);
+    while (s.back() == '0') {
+        s.pop_back();
+    }
+    if (s.back() == '.') {
+        s.pop_back();
+    }
+    return s;
+}

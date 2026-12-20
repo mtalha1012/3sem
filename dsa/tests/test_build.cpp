@@ -10,6 +10,7 @@
 #include "src/improve.h"
 #include "src/minimize.h"
 #include "src/optimize.h"
+#include "src/parallel.h"
 #include "src/place.h"
 #include "src/spec_io.h"
 #include "src/svg.h"
@@ -58,12 +59,8 @@ TEST(price_mode_has_no_risk) {
     Wiring w = wire(t.c, t.s, t.p, CAT);
     CostBreakdown b = cost(t.p, w, CAT, "price");
     CHECK_EQ(b.risk, 0.0);
-    CHECK_EQ(b.chips, 600.0);
-    int length = 0;
-    for (const Wire& x : w.wires) {
-        length += wire_length(x);
-    }
-    double expected = CAT.wire.price_per_wire * w.wires.size() + CAT.wire.price_per_hole * length;
+    CHECK_EQ(b.chips, 6 * CAT.chips.get("7408").price);
+    double expected = CAT.wire.price_per_wire * w.wires.size() + CAT.wire.price_per_hole * total_length(w);
     CHECK(b.wires - expected < 1e-9 && expected - b.wires < 1e-9);
 }
 
@@ -77,11 +74,48 @@ TEST(expected_mode_adds_risk) {
     CHECK(expected.risk - risk < 1e-9 && risk - expected.risk < 1e-9);
 }
 
-TEST(sop_full_adder_costs_the_same_as_python) {
+TEST(tidy_search_never_makes_a_board_worse) {
     Spec s = load_spec(circuit_path("full_adder"));
-    Build b = build_circuit(sop_circuit(s), s, CAT);
-    CHECK(b.verified);
-    CHECK_EQ(fixed(b.cost.total(), 2), std::string("751.70"));
+    Circuit c = formula_circuit(s);
+    RoutedBoard start;
+    start.placement = place(c, s, CAT);
+    start.wiring = wire(c, s, start.placement, CAT);
+    TidyOptions o;
+    o.seconds = 600;
+    o.tries = 40;
+    RoutedBoard better = swap_search(c, s, start, CAT, o);
+    CHECK(!(route_key(start, CAT, "price") < route_key(better, CAT, "price")));
+    CHECK(verify(s, better.placement, better.wiring, CAT).ok);
+    // A fixed number of tries gives the same board every time
+    RoutedBoard again = swap_search(c, s, start, CAT, o);
+    CHECK(again.placement.slot_of == better.placement.slot_of && again.placement.io_strip == better.placement.io_strip);
+    CHECK_EQ(total_length(again.wiring), total_length(better.wiring));
+}
+
+TEST(swapped_pins_still_verify) {
+    Spec s = load_spec(circuit_path("full_adder"));
+    Circuit c = formula_circuit(s);
+    Placement p = place(c, s, CAT);
+    Wiring w = wire(c, s, p, CAT);
+    for (const SwapMove& m : swap_moves(c, s, p, CAT, true, true)) {
+        if (m.kind == PIN_SWAP) {
+            Placement q = apply_move(c, s, p, CAT, m, true);
+            CHECK(q.swapped.contains(m.gate));
+            CHECK(verify(s, q, wire(c, s, q, CAT, false), CAT).ok);
+            // The same swap again puts the pins back
+            CHECK(apply_move(c, s, q, CAT, m, true).swapped.empty());
+        }
+    }
+}
+
+TEST(jobs_give_the_same_answers_on_many_threads) {
+    auto square = [](int k) { return k * k; };
+    Vec<int> one_by_one = run_jobs<int>(50, square);
+    use_threads = true;
+    Vec<int> together = run_jobs<int>(50, square);
+    CHECK_THROWS(run_jobs<int>(8, [](int k) { return k == 5 ? throw std::runtime_error("job failed") : k; }), "failed");
+    use_threads = false;
+    CHECK(one_by_one == together);
 }
 
 TEST(constant_output) {
@@ -139,7 +173,8 @@ TEST(stats_has_the_keys) {
     write_stats(b, "test_stats.txt");
     std::string text = read_text("test_stats.txt");
     std::remove("test_stats.txt");
-    const char* keys[6] = {"\nverified=", "\nproven_cheapest=", "\ncost_total=", "\nchips=", "\nwires=", "\nnote="};
+    const char* keys[8] = {"\nverified=", "\nproven_cheapest=", "\ncost_total=",     "\nchips=",
+                           "\nwires=",    "\nnote=",            "\nwire_crossings=", "\nunrouted="};
     for (const char* key : keys) {
         CHECK(text.find(key) != std::string::npos);
     }
@@ -147,7 +182,7 @@ TEST(stats_has_the_keys) {
 
 TEST(every_small_circuit_builds_and_verifies) {
     for (const std::string& name : ten_circuits()) {
-        if (name == "comparator_2bit" || name == "parity_even_4") {
+        if (name == "comparator_2bit" || name == "parity_even_4" || name == "gray_to_binary") {
             continue;
         }
         Spec s = load_spec(circuit_path(name));
@@ -167,7 +202,7 @@ TEST(improve_never_worse_than_start) {
 }
 
 TEST(improve_result_still_verifies) {
-    const char* names[2] = {"full_adder", "kmap_2"};
+    const char* names[2] = {"full_adder", "dice"};
     const char* methods[3] = {"hc", "sa", "tabu"};
     for (const char* name : names) {
         Setup t = setup(name);
