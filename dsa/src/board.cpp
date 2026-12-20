@@ -2,8 +2,7 @@
 
 #include <stdexcept>
 
-// Rank of each row when rows are compared by their Python names, B plus, B minus, T plus, T minus, then a to j
-static int row_rank(int row) {
+int row_rank(int row) {
     if (row == ROW_BP) {
         return 0;
     }

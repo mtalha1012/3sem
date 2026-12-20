@@ -85,7 +85,7 @@ TEST(all_ten_circuits_load) {
 }
 
 TEST(dont_cares_are_read) {
-    Spec s = load_spec(circuit_path("kmap_1"));
+    Spec s = parse_spec_text(KMAP_1);
     int f = s.output_index("F");
     CHECK_EQ(s.dc[f], 0x25u);
     CHECK_EQ(s.on[f] & s.dc[f], 0u);

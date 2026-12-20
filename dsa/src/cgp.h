@@ -50,6 +50,8 @@ struct CgpOptions {
     int lam = 4;
     int rng_seed = 0;
     bool morph = true;
+    // Stop after this many generations in a row with nothing better, zero means never
+    int stall = 0;
 };
 
 // Evolve cheaper circuits from a correct seed with a one plus lambda strategy

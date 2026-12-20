@@ -10,6 +10,7 @@
 #include "ds/sort.h"
 #include "ds/stack.h"
 #include "ds/vec.h"
+#include "src/rng.h"
 #include "tests/check.h"
 
 TEST(vec_push_and_index) {
@@ -208,6 +209,28 @@ TEST(bitset_set_and_count) {
     CHECK_EQ(b.count(), 3);
     b.reset(64);
     CHECK_EQ(b.count(), 2);
+}
+
+TEST(bitset_adds_and_removes_whole_sets) {
+    Bitset a(130);
+    Bitset b(130);
+    a.set(1);
+    a.set(129);
+    b.set(129);
+    b.set(64);
+    Bitset both = a;
+    both.add_all(b);
+    CHECK(both.test(1) && both.test(64) && both.test(129) && both.count() == 3);
+    both.remove_all(b);
+    CHECK(both.test(1) && both.count() == 1);
+}
+
+TEST(random_numbers_match_python) {
+    // The first numbers Python gives for seed 1, two ranges and one real number
+    Rng rng(1);
+    CHECK_EQ(rng.randrange(100), 17);
+    CHECK_EQ(rng.randrange(100), 72);
+    CHECK_EQ(Rng(1).random(), 0.13436424411240122);
 }
 
 TEST(next_permutation_matches_itertools_order) {

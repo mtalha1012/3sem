@@ -28,6 +28,10 @@ target_include_directories(bbcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(bbcore PUBLIC BB_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
                                          BB_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
+# The studio runs jobs at the same time
+find_package(Threads REQUIRED)
+target_link_libraries(bbcore PUBLIC Threads::Threads)
+
 # The studio server needs the socket library on Windows
 if(WIN32)
     target_link_libraries(bbcore PUBLIC ws2_32)

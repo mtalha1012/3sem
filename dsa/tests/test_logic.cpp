@@ -124,7 +124,7 @@ TEST(dont_cares_shrink_cover) {
 }
 
 TEST(known_minimal_covers) {
-    Spec s = load_spec(circuit_path("kmap_2"));
+    Spec s = parse_spec_text(KMAP_2);
     Vec<Implicant> terms = sop_terms(s.n(), s.on[0], s.dc[0]);
     CHECK_EQ(terms.size(), 3);
     int literals = 0;
