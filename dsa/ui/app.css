@@ -691,11 +691,11 @@ h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -0.005em; }
 .statusbar { display: none; }
 .engine { display: none; }
 
-.topbar { height: auto; display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 8px 20px 10px 10px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.topbar { height: auto; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 8px 20px 10px 10px; background: var(--panel); border-bottom: 1px solid var(--rule); }
 .brand { display: grid; justify-items: center; gap: 0; padding-top: 2px; color: var(--ink-3); }
 .brand img { display: block; height: auto; }
 .brand .logo-full { display: none; }
-.brand .logo-mark { width: 76px; }
+.brand .logo-mark { width: 62px; }
 /* The dark theme uses copies with a lighter chip and tagline */
 :root[data-theme="dark"] .logo-full { content: url("logo-dark.png"); }
 :root[data-theme="dark"] .logo-mark { content: url("mark-dark.png"); }
