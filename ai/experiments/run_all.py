@@ -19,7 +19,7 @@ AI_DIR = Path(__file__).resolve().parent.parent
 CIRCUITS = AI_DIR / "data" / "circuits"
 TEN = [
     "half_adder", "full_adder", "half_subtractor", "comparator_2bit", "decoder_2to4",
-    "mux_2to1", "majority_3", "parity_even_4", "kmap_1", "kmap_2",
+    "mux_2to1", "majority_3", "parity_even_4", "dice", "gray_to_binary",
 ]
 FIELDS = [
     "circuit", "group", "method", "seed", "chips", "wires", "wire_length", "price_total",

@@ -910,11 +910,16 @@ def squeezes(path: list[Hole], taken: set[Hole]) -> int:
     return len(own_gaps(path[0], path[-1], taken) & set(path[1:-1]))
 
 
+# Length of a path in holes
+def path_length(path: list[Hole]) -> float:
+    return sum(hole_distance(x, y) for x, y in zip(path, path[1:]))
+
+
 # What a path costs the router, bends and crossings count as extra length
 def path_cost(path: list[Hole], used: dict[Hole, str]) -> float:
     crossings, overlaps = mark_used(path, dict(used))
     turns = sum(turn_cost(step_axis(x, y), step_axis(y, z)) for x, y, z in zip(path, path[1:], path[2:]))
-    length = sum(hole_distance(x, y) for x, y in zip(path, path[1:]))
+    length = path_length(path)
     slanted = sum(hole_distance(x, y) for x, y in zip(path, path[1:]) if step_axis(x, y)[0] == "D")
     return STEP_COST * length + DIAG_EXTRA * slanted + turns + CROSS_COST * crossings + OVERLAP_COST * overlaps
 
@@ -962,8 +967,9 @@ def net_sides(i: int, wires: list[Wire]) -> tuple[set[Strip], set[Strip]]:
 
 # Route one wire again against all the others
 # It may plug into any free hole of any strip on its side of the net, so the net can change its shape too
+# Careful means the wire only moves when the new way is better and not longer
 def reroute(i: int, wires: list[Wire], taken: set[Hole], spans: tuple, paths: dict[int, list[Hole]],
-            history: dict[Hole, float] | None = None, cross_cost: float = CROSS_COST) -> bool:
+            history: dict[Hole, float] | None = None, cross_cost: float = CROSS_COST, careful: bool = False) -> bool:
     w = wires[i]
     used = used_without(paths, {i})
     others = {h for j, path in paths.items() if j != i for h in path}
@@ -983,10 +989,12 @@ def reroute(i: int, wires: list[Wire], taken: set[Hole], spans: tuple, paths: di
         return False
     old = float("inf")
     # A wire whose old path now runs over a plug hole or between two plugged holes must move
-    if i in paths and not blocked & set(paths[i][1:-1]):
+    if i in paths and (careful or not blocked & set(paths[i][1:-1])):
         old = path_cost(paths[i], used) + SQUEEZE_SHARE * CROSS_COST * squeezes(paths[i], free)
     new = path_cost(path, used) + SQUEEZE_SHARE * CROSS_COST * squeezes(path, free)
     if new >= old - 1e-9 and history is None:
+        return False
+    if careful and path_length(path) > path_length(paths[i]) + 1e-9:
         return False
     # Plug holes always sit on a whole column
     path[0] = (path[0][0], int(path[0][1]))
@@ -1058,12 +1066,13 @@ def flatten(wires: list[Wire], taken: set[Hole], spans: tuple, paths: dict[int, 
 
 
 # Route every signal wire again until no wire gets any better
-def straighten(wires: list[Wire], taken: set[Hole], spans: tuple, paths: dict[int, list[Hole]]) -> None:
+def straighten(wires: list[Wire], taken: set[Hole], spans: tuple, paths: dict[int, list[Hole]],
+               careful: bool = False) -> None:
     signal = [i for i in sorted(paths) if wires[i].net not in ("VCC", "GND")]
     for _ in range(REFINE_PASSES):
         changed = False
         for i in signal:
-            if reroute(i, wires, taken, spans, paths):
+            if reroute(i, wires, taken, spans, paths, careful=careful):
                 changed = True
         if not changed:
             break
@@ -1443,6 +1452,7 @@ def rewire(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> W
 
 # Look at every signal wire once more on a finished board, so a wire end may slide to a closer hole of its strip
 # The tidy stage keeps old paths and looks again only at the wires it changed, so this catches the rest
+# Each wire is judged on its own, so one wire that finds nothing better never spoils the others
 def polish(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> Wiring:
     board, fresh, io_hole = lay_out(c, spec, p, cat)
     taken = board.taken
@@ -1452,7 +1462,7 @@ def polish(c: Circuit, spec: Spec, p: Placement, cat: Catalog, old: Wiring) -> W
     taken.update(h for w in wires for h in (w.a, w.b))
     spans = tuple((chip.col, chip.col + 6) for chip in p.chips)
     paths = {i: list(w.steps) for i, w in enumerate(wires) if w.steps}
-    straighten(wires, taken, spans, paths)
+    straighten(wires, taken, spans, paths, careful=True)
     flatten(wires, taken, spans, paths)
     used: dict[Hole, str] = {}
     crossings = overlaps = 0

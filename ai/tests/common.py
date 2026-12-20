@@ -16,9 +16,15 @@ TEN = [
     "mux_2to1",
     "majority_3",
     "parity_even_4",
-    "kmap_1",
-    "kmap_2",
+    "dice",
+    "gray_to_binary",
 ]
+# The circuits whose formula as written is small enough for one board
+FORMULA_FITS = [name for name in TEN if name not in ("dice", "gray_to_binary")]
+
+# Two textbook K map problems, the first one has dont cares
+KMAP_1 = "name kmap_1\ninputs W X Y Z\noutputs F\nminterms F 1 3 7 11 15\ndontcares F 0 2 5\n"
+KMAP_2 = "name kmap_2\ninputs A B C D E\noutputs F\nminterms F 0 2 4 6 9 13 21 23 25 29 31\n"
 
 
 # Give the path of one circuit file by its name

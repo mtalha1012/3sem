@@ -7,10 +7,10 @@ import pytest
 from bbopt.minimize import canonical_circuit, petrick, prime_implicants, sop_circuit, sop_terms
 from bbopt.model import CONST0, CONST1, Spec
 from bbopt.netlist import matches
-from bbopt.spec_io import load_spec
+from bbopt.spec_io import load_spec, parse_spec
 from bbopt.truth import mask_from_rows
 
-from .common import CIRCUITS, TEN, circuit_path
+from .common import CIRCUITS, KMAP_2, TEN, circuit_path
 
 
 def test_majority_primes():
@@ -37,7 +37,7 @@ def test_dont_cares_shrink_cover():
 
 def test_known_minimal_covers():
     # Mano style answer for kmap 2 is three terms with nine literals
-    s = load_spec(circuit_path("kmap_2"))
+    s = parse_spec(KMAP_2)
     terms = sop_terms(s.n, s.on["F"], s.dc["F"])
     assert len(terms) == 3
     assert sum(s.n - bin(dash).count("1") for _, dash in terms) == 9
