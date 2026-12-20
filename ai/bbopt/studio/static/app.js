@@ -1,4 +1,4 @@
-// Breadboard Studio page, talks to the engine over the JSON API
+// BreadWeaver page, talks to the engine over the JSON API
 (function () {
   "use strict";
 
@@ -676,8 +676,7 @@
   function renderCombine() {
     const pins = (list, k) => list.map((v) => `<span class="pin ${k}">${esc(v)}</span>`).join("");
     const nice = (x) => x.title.split(", ")[0];
-    // The textbook K map problems are left out, they are exercises and not parts to combine
-    $("combinePicks").innerHTML = S.library.filter((x) => !x.id.startsWith("kmap_")).map((x) => `<button class="cmb-pick" data-add="${esc(x.id)}" title="${esc(x.title)}"><span class="t">${esc(nice(x))}</span><span class="plus">+</span><span class="io">${pins(x.spec.inputs, "i")}<span class="arrow">&rarr;</span>${pins(x.spec.outputs, "o")}</span></button>`).join("");
+    $("combinePicks").innerHTML = S.library.map((x) => `<button class="cmb-pick" data-add="${esc(x.id)}" title="${esc(x.title)}"><span class="t">${esc(nice(x))}</span><span class="plus">+</span><span class="io">${pins(x.spec.inputs, "i")}<span class="arrow">&rarr;</span>${pins(x.spec.outputs, "o")}</span></button>`).join("");
     $("combineBlocks").innerHTML = S.combine.map((b, bi) => {
       const item = S.library.find((x) => x.id === b.id);
       const ins = item.spec.inputs.map((i) => `<span class="map-pin"><span class="pin i">${esc(i)}</span><span class="arrow">&rarr;</span><input data-b="${bi}" data-in="${esc(i)}" value="${esc(b.inputs[i] || i)}" spellcheck="false" aria-label="Shared name for ${esc(i)}"></span>`).join("");
@@ -2658,7 +2657,7 @@
       const engine = S.info.engine === "cpp" ? "C++ engine" : "Python engine";
       $("engine").className = "engine";
       $("engine").querySelector("span").textContent = engine;
-      document.title = `Breadboard Studio, ${engine}`;
+      document.title = `BreadWeaver, ${engine}`;
       const lib = await call("GET", "/api/library");
       S.library = lib.data;
       renderLibrary();

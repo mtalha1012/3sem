@@ -1,0 +1,8 @@
+# Gray code to binary, W X Y Z is the Gray code, the first binary bit is the same as W
+# Every output is written as a full sum of products, so the optimizer has to simplify it
+name gray_to_binary
+inputs W X Y Z
+outputs B C D
+expr B = !W&X&!Y&!Z | !W&X&!Y&Z | !W&X&Y&!Z | !W&X&Y&Z | W&!X&!Y&!Z | W&!X&!Y&Z | W&!X&Y&!Z | W&!X&Y&Z
+expr C = !W&!X&Y&!Z | !W&!X&Y&Z | !W&X&!Y&!Z | !W&X&!Y&Z | W&!X&!Y&!Z | W&!X&!Y&Z | W&X&Y&!Z | W&X&Y&Z
+expr D = !W&!X&!Y&Z | !W&!X&Y&!Z | !W&X&!Y&!Z | !W&X&Y&Z | W&!X&!Y&!Z | W&!X&Y&Z | W&X&!Y&Z | W&X&Y&!Z

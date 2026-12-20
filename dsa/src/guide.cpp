@@ -40,12 +40,8 @@ std::string guide_text(const Build& b) {
     for (const std::string& problem : b.problems) {
         lines.push("  problem: " + problem);
     }
-    int length = 0;
-    for (const Wire& x : w.wires) {
-        length += wire_length(x);
-    }
     lines.push("Chips: " + std::to_string(p.chips.size()) + ", wires: " + std::to_string(w.wires.size()) +
-               ", total wire length: " + std::to_string(length) + " holes");
+               ", total wire length: " + short_number(total_length(w)) + " holes");
     lines.push("Cost: " + fixed(b.cost.total(), 2) + " PKR (chips " + fixed(b.cost.chips, 2) + ", wires " +
                fixed(b.cost.wires, 2) + ", risk " + fixed(b.cost.risk, 2) + ")");
     if (b.cost.risk != 0) {
@@ -53,9 +49,11 @@ std::string guide_text(const Build& b) {
     }
     lines.push("");
     Vec<std::string> steps;
-    steps.push("Join the top plus rail to the bottom plus rail, and the top minus rail to the bottom minus rail, at the "
-               "right edge of the board.");
-    steps.push("Connect the 5 V supply to a plus rail and 0 V to a minus rail. Do not switch it on yet.");
+    steps.push("Join the top outer rail to the bottom outer rail, and the top inner rail to the bottom inner rail, at the "
+               "right edge of the board. The outer rails are the plus rails and the inner rails next to the chips are the "
+               "minus rails.");
+    steps.push("Connect the 5 V supply to an outer rail and 0 V to an inner rail. Do not switch it on yet. The red and "
+               "blue lines printed on the board do not matter.");
     // Chips from left to right
     Vec<int> by_col;
     for (int ci = 0; ci < p.chips.size(); ci++) {
@@ -76,7 +74,7 @@ std::string guide_text(const Build& b) {
     for (const Wire& x : w.wires) {
         if (x.net != "VCC" && x.net != "GND") {
             steps.push("Signal wire (" + x.net + "): from " + hole_name(x.a) + " to " + hole_name(x.b) + ", length " +
-                       std::to_string(wire_length(x)) + ".");
+                       short_number(wire_length(x)) + ".");
         }
     }
     for (const std::string& name : b.spec.inputs) {

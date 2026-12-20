@@ -15,7 +15,7 @@ from .common import CHIPS, TEN, circuit_path
 CAT = load_catalog(CHIPS)
 
 # The SOP circuits of these two need eight chips, more than one board holds
-TOO_BIG_FOR_SOP = {"comparator_2bit", "parity_even_4"}
+TOO_BIG_FOR_SOP = {"comparator_2bit", "parity_even_4", "gray_to_binary"}
 
 
 # Load a circuit, build its SOP circuit and place it

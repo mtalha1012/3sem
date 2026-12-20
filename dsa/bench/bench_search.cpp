@@ -8,7 +8,7 @@
 
 // The ten circuits from the AI proposal
 static const char* TEN[10] = {"half_adder", "full_adder",    "half_subtractor", "comparator_2bit", "decoder_2to4",
-                              "mux_2to1",   "majority_3",    "parity_even_4",   "kmap_1",          "kmap_2"};
+                              "mux_2to1",   "majority_3",    "parity_even_4",   "dice",            "gray_to_binary"};
 
 // Compare A star, uniform cost and greedy search on every circuit, time limit in seconds from the first argument
 int main(int argc, char** argv) {

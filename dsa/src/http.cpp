@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <thread>
 
 #include "ds/vec.h"
 #include "src/json.h"
@@ -11,7 +12,9 @@
 // Windows has Winsock and every other system has POSIX sockets, the calls are almost the same
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
 using SocketType = SOCKET;
@@ -267,7 +270,8 @@ void HttpServer::run(const HttpHandler& handler) {
         if (client == NO_SOCKET) {
             continue;
         }
-        answer(static_cast<long long>(client), handler);
+        // A long solve must not hold up the page while it asks for progress
+        std::thread([this, client, &handler]() { answer(static_cast<long long>(client), handler); }).detach();
     }
 }
 

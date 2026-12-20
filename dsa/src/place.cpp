@@ -13,13 +13,13 @@ int board_capacity(const Spec& spec) {
     if (room < 0) {
         return 0;
     }
-    return room / 8 + 1;
+    return room / 9 + 1;
 }
 
 Vec<int> chip_columns(const Spec& spec, int count) {
     Vec<int> cols;
     for (int k = 0; k < count; k++) {
-        cols.push(first_chip_col(spec) + 8 * k);
+        cols.push(first_chip_col(spec) + 9 * k);
     }
     return cols;
 }
@@ -34,6 +34,13 @@ HashMap<std::string, Strip> default_io(const Spec& spec) {
         io.put(spec.outputs[j], Strip{first_led + j, 't'});
     }
     return io;
+}
+
+Vec<int> input_pins(const Slot& slot, bool swapped) {
+    if (swapped && slot.inputs.size() == 2) {
+        return Vec<int>{slot.inputs[1], slot.inputs[0]};
+    }
+    return slot.inputs;
 }
 
 HashMap<int, int> pin_nets(const Circuit& c, const Placement& p, const Catalog& cat) {
@@ -56,20 +63,21 @@ HashMap<int, int> pin_nets(const Circuit& c, const Placement& p, const Catalog& 
         const Gate& gate = c.gates[gi];
         const ChipType& chip = cat.chips.get(p.chips[ref.chip].part);
         const Slot& slot = chip.slots[ref.slot];
+        Vec<int> pins = input_pins(slot, p.swapped.contains(gi));
         nets.put(pin_key(ref.chip, slot.output), c.n_inputs + gi);
         if (slot.inputs.size() == 1) {
             nets.put(pin_key(ref.chip, slot.inputs[0]), gate.a);
         } else if (gate.kind == NOT && chip.kind == XOR) {
             // A XOR with one input on VCC works as a NOT
-            nets.put(pin_key(ref.chip, slot.inputs[0]), gate.a);
-            nets.put(pin_key(ref.chip, slot.inputs[1]), NET_VCC);
+            nets.put(pin_key(ref.chip, pins[0]), gate.a);
+            nets.put(pin_key(ref.chip, pins[1]), NET_VCC);
         } else if (gate.kind == NOT) {
             // A NAND or NOR with both inputs joined works as a NOT
             nets.put(pin_key(ref.chip, slot.inputs[0]), gate.a);
             nets.put(pin_key(ref.chip, slot.inputs[1]), gate.a);
         } else {
-            nets.put(pin_key(ref.chip, slot.inputs[0]), gate.a);
-            nets.put(pin_key(ref.chip, slot.inputs[1]), gate.b);
+            nets.put(pin_key(ref.chip, pins[0]), gate.a);
+            nets.put(pin_key(ref.chip, pins[1]), gate.b);
         }
     }
     return nets;

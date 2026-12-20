@@ -14,7 +14,7 @@ from bbopt.catalog import load_catalog
 AI_DIR = Path(__file__).resolve().parent.parent
 TEN = [
     "half_adder", "full_adder", "half_subtractor", "comparator_2bit", "decoder_2to4",
-    "mux_2to1", "majority_3", "parity_even_4", "kmap_1", "kmap_2",
+    "mux_2to1", "majority_3", "parity_even_4", "dice", "gray_to_binary",
 ]
 # Categorical colours in a fixed order that stays readable for colour blind readers
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -155,7 +155,7 @@ def plot_wire_convergence(history, rows, out):
 
 # Best chip cost over generations of genetic programming, seed 0
 def plot_cgp(history, out):
-    picks = ["full_adder", "comparator_2bit", "parity_even_4", "kmap_2"]
+    picks = ["full_adder", "comparator_2bit", "parity_even_4", "dice"]
     fig, ax = plt.subplots(figsize=(8, 4.4), dpi=150)
     style_axes(ax)
     for k, name in enumerate(picks):

@@ -20,8 +20,9 @@ public:
     Vec(const Vec& other) : Vec() {
         reserve(other.size_);
         for (int i = 0; i < other.size_; i++) {
-            push(other.data_[i]);
+            data_[i] = other.data_[i];
         }
+        size_ = other.size_;
     }
 
     Vec(Vec&& other) noexcept : data_(other.data_), size_(other.size_), cap_(other.cap_) {

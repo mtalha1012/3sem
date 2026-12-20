@@ -1,0 +1,12 @@
+# Dice, A B C is the number and a to g are the seven dots, d is the middle one
+# Every output is written as a full sum of products, so the optimizer has to simplify it
+name dice
+inputs A B C
+outputs a b c d e f g
+expr a = !A&B&!C | !A&B&C | A&!B&!C | A&!B&C | A&B&!C
+expr b = A&B&!C
+expr c = A&!B&!C | A&!B&C | A&B&!C
+expr d = !A&!B&C | !A&B&C | A&!B&C
+expr e = A&!B&!C | A&!B&C | A&B&!C
+expr f = A&B&!C
+expr g = !A&B&!C | !A&B&C | A&!B&!C | A&!B&C | A&B&!C

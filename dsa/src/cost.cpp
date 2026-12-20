@@ -7,11 +7,7 @@ CostBreakdown cost(const Placement& p, const Wiring& w, const Catalog& cat, cons
     for (const PlacedChip& ch : p.chips) {
         b.chips += cat.chips.get(ch.part).price;
     }
-    int length = 0;
-    for (const Wire& x : w.wires) {
-        length += wire_length(x);
-    }
-    b.wires = cat.wire.price_per_wire * w.wires.size() + cat.wire.price_per_hole * length;
+    b.wires = cat.wire.price_per_wire * w.wires.size() + cat.wire.price_per_hole * total_length(w);
     if (mode == "expected") {
         double chip_fail = 0;
         for (const PlacedChip& ch : p.chips) {

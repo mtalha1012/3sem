@@ -76,7 +76,7 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     os.environ.setdefault("BBOPT_PARALLEL", "1")
     server = make_server("127.0.0.1", port)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Breadboard Studio is running at {url}, press Ctrl+C to stop")
+    print(f"BreadWeaver is running at {url}, press Ctrl+C to stop")
     if open_browser:
         webbrowser.open(url)
     try:

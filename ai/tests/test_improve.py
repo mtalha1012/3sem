@@ -29,7 +29,7 @@ def test_never_worse_than_start():
 
 
 def test_result_still_verifies():
-    for name in ("full_adder", "kmap_2"):
+    for name in ("full_adder", "dice"):
         s, c, p = setup(name)
         for method in METHODS:
             q, _ = improve(c, s, p, CAT, method, iters=100, seed=1)

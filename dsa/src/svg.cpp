@@ -19,6 +19,14 @@ static double hole_y(const Hole& h) {
     return MARGIN + row_y(h.row) * PITCH;
 }
 
+// Pixel position of a point of the routing grid
+static double point_x(int point) {
+    return MARGIN + (grid().col2[point] - 2) * PITCH / 2.0;
+}
+static double point_y(int point) {
+    return MARGIN + grid().y2[point] * PITCH / 2.0;
+}
+
 // A number for SVG, whole numbers without decimals
 static std::string num(double x) {
     long long whole = static_cast<long long>(x);
@@ -113,7 +121,7 @@ std::string svg_text(const Build& b) {
         }
         std::string points;
         for (int i = 0; i < x.path.size(); i++) {
-            points += (i == 0 ? "" : " ") + num(hole_x(x.path[i])) + "," + num(hole_y(x.path[i]));
+            points += (i == 0 ? "" : " ") + num(point_x(x.path[i])) + "," + num(point_y(x.path[i]));
         }
         parts.push("<polyline class=\"wire\" points=\"" + points + "\" fill=\"none\" stroke=\"" + colours.get(x.net) +
                    "\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.85\"><title>" +

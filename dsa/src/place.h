@@ -38,6 +38,8 @@ struct Placement {
     HashSet<int> morphed;
     // Every input and output name to the strip its switch or LED plugs into
     HashMap<std::string, Strip> io_strip;
+    // Gates whose two input pins are swapped, every two input gate gives the same answer either way
+    HashSet<int> swapped;
 };
 
 // Raised when the circuit needs more chips than fit on one board
@@ -60,14 +62,17 @@ inline int key_pin(int key) {
 // Column of the first chip, after the switch columns and one empty column
 int first_chip_col(const Spec& spec);
 
-// How many chips fit between the switches and the LEDs, with one empty column between chips
+// How many chips fit between the switches and the LEDs, with two empty columns between chips
 int board_capacity(const Spec& spec);
 
-// The columns chips use, one empty column apart
+// The columns chips use, two empty columns apart
 Vec<int> chip_columns(const Spec& spec, int count);
 
 // Default strip for each switch and LED, switches on the left and LEDs on the right
 HashMap<std::string, Strip> default_io(const Spec& spec);
+
+// The input pins of a slot, the other way round when the gate is swapped
+Vec<int> input_pins(const Slot& slot, bool swapped);
 
 // The net on every used chip pin, a signal id or one of the two rails
 // Unused gate inputs are tied to GND and unused gate outputs are left out

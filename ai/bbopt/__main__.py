@@ -30,7 +30,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     solve.add_argument("--time", type=float, default=60.0, help="time limit in seconds for the search")
     solve.add_argument("--seed", type=int, default=0)
     solve.add_argument("--catalog", type=Path, default=DEFAULT_CHIPS)
-    studio = sub.add_parser("studio", help="open Breadboard Studio, the GUI, in the browser")
+    studio = sub.add_parser("studio", help="open BreadWeaver, the GUI, in the browser")
     studio.add_argument("--port", type=int, default=8765)
     studio.add_argument("--no-browser", action="store_true", help="start the server without opening the page")
     studio.add_argument("--precompute", action="store_true", help="save the best build of every library circuit")
