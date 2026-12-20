@@ -21,7 +21,7 @@ IMPROVE = ["none", "hc", "sa", "tabu"]
 MODES = ["price", "expected"]
 # The ten test circuits in the order of the proposal
 LIBRARY = ["half_adder", "full_adder", "half_subtractor", "comparator_2bit", "decoder_2to4", "mux_2to1",
-           "majority_3", "parity_even_4", "kmap_1", "kmap_2"]
+           "majority_3", "parity_even_4", "dice", "gray_to_binary"]
 CIRCUITS = DEFAULT_CHIPS.parent / "circuits"
 CACHE = Path(__file__).resolve().parent / "cache"
 DEFAULT_CATALOG_TEXT = DEFAULT_CHIPS.read_text(encoding="utf-8")

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <string>
 
 #include "ds/hash_map.h"
@@ -7,9 +8,23 @@
 #include "src/build.h"
 #include "src/model.h"
 
-// Share of the time limit for each stage
-const double SYNTH_SHARE = 0.4;
-const double CGP_SHARE = 0.3;
+// Share of the time limit for each stage, what is left goes to placing and routing
+const double SYNTH_SHARE = 0.15;
+const double CGP_SHARE = 0.5;
+// Genetic search rounds, each runs this many seeds from every kept circuit and keeps this many of the best
+struct CgpRound {
+    int keep = 1;
+    int seeds = 4;
+};
+const int CGP_ROUNDS = 3;
+const CgpRound CGP_PLAN[CGP_ROUNDS] = {{4, 1}, {2, 2}, {1, 4}};
+// Extra rounds a circuit that does not fit on the board may get
+const int CGP_EXTRA_ROUNDS = 3;
+// A genetic search stops when its cost has not got better for this many steps
+const int STALL_STEPS = 6000;
+
+// Which step of the build is running, from 0 to 4, the studio page reads it to show real progress
+inline std::atomic<int> build_stage{0};
 
 // One unique candidate circuit and what the search did with it
 struct TraceCandidate {

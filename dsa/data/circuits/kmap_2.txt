@@ -1,6 +1,0 @@
-# Textbook K map problem with five inputs
-# F is the sum of minterms 0 2 4 6 9 13 21 23 25 29 31
-name kmap_2
-inputs A B C D E
-outputs F
-minterms F 0 2 4 6 9 13 21 23 25 29 31

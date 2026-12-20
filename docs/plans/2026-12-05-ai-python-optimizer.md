@@ -171,7 +171,7 @@ wire <price_per_wire> <price_per_hole> <p_fail> <repair_cost>
 ```
 Prices come from the shop receipt when the chips are bought on 5–6 Dec. Failure probabilities and repair cost are assumptions, labelled as such in a comment at the top of the file.
 
-**The 10 circuits:** `half_adder`, `full_adder`, `half_subtractor`, `comparator_2bit` (outputs GT, EQ, LT), `decoder_2to4`, `mux_2to1` (inputs S A B, output Y = A when S = 0), `majority_3`, `parity_even_4` (output P = 1 when the number of 1s is odd, so that the total count is even), `kmap_1` (4 inputs) and `kmap_2` (5 inputs) from a textbook; B picks the K-map problems.
+**The 10 circuits:** `half_adder`, `full_adder`, `half_subtractor`, `comparator_2bit` (outputs GT, EQ, LT), `decoder_2to4`, `mux_2to1` (inputs S A B, output Y = A when S = 0), `majority_3`, `parity_even_4` (output P = 1 when the number of 1s is odd, so that the total count is even), `dice` (3 inputs, 7 outputs) and `gray_to_binary` (4 inputs, 3 outputs), both written as full sums of products.
 
 - [ ] **Step 1: Write the failing tests**
 

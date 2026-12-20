@@ -2,7 +2,7 @@ import pytest
 
 from bbopt.spec_io import load_spec, parse_expr, parse_spec
 
-from .common import CIRCUITS, circuit_path
+from .common import CIRCUITS, KMAP_1, circuit_path
 
 
 def test_load_full_adder():
@@ -41,11 +41,11 @@ def test_all_ten_circuits_load():
     assert len(files) == 10
     for p in files:
         s = load_spec(p)
-        assert 1 <= s.n <= 5 and 1 <= len(s.outputs) <= 4
+        assert 1 <= s.n <= 5 and 1 <= len(s.outputs) <= 7
 
 
 def test_dont_cares_are_read():
-    s = load_spec(circuit_path("kmap_1"))
+    s = parse_spec(KMAP_1)
     assert s.dc["F"] == 0b100101
     assert s.on["F"] & s.dc["F"] == 0
 

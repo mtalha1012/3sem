@@ -32,6 +32,20 @@ public:
         return total;
     }
 
+    // Add every bit that is set in another set of the same size
+    void add_all(const Bitset& other) {
+        for (int i = 0; i < words_.size(); i++) {
+            words_[i] |= other.words_[i];
+        }
+    }
+
+    // Take out every bit that is set in another set of the same size
+    void remove_all(const Bitset& other) {
+        for (int i = 0; i < words_.size(); i++) {
+            words_[i] &= ~other.words_[i];
+        }
+    }
+
     bool operator==(const Bitset& other) const { return bits_ == other.bits_ && words_ == other.words_; }
 
 private:

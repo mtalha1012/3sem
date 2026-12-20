@@ -22,6 +22,16 @@ using Stats = HashMap<std::string, StatValue>;
 void stat_int(Stats& stats, const std::string& key, double value);
 void stat_real(Stats& stats, const std::string& key, double value);
 
+// Wire orders tried on every placement
+const int ROUTE_SEEDS = 2;
+// Tidy rounds, each keeps this many of the best boards and the weaker boards are dropped
+const int TIDY_ROUNDS = 2;
+const int TIDY_KEEP[TIDY_ROUNDS] = {3, 2};
+// Share of the time limit the tidy rounds may use
+const double TIDY_SHARE = 0.4;
+// Seconds a build without a time limit may spend, mostly on routing
+const double UNTIMED_SECONDS = 15.0;
+
 // Options for building one logic circuit
 struct BuildOptions {
     bool morph = true;
@@ -33,7 +43,7 @@ struct BuildOptions {
     std::string mode = "price";
     int seed = 0;
     int iters = 300;
-    // Seconds for the improvement, negative means no limit
+    // Seconds for the whole build, negative means the fixed time for a build without a limit
     double time_limit = -1;
 };
 

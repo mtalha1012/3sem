@@ -155,6 +155,7 @@ struct Fitness {
     int gates = 0;
 
     bool operator<=(const Fitness& o) const { return cost != o.cost ? cost < o.cost : gates <= o.gates; }
+    bool operator<(const Fitness& o) const { return cost != o.cost ? cost < o.cost : gates < o.gates; }
 };
 
 static Fitness fitness(const Genome& genome, const Catalog& cat, bool morph) {
@@ -194,6 +195,7 @@ CgpResult cgp_optimize(const Spec& spec, const Catalog& cat, const Circuit& seed
         return r;
     }
     long long gen = 0;
+    int since_gain = 0;
     for (; gen < opt.generations; gen++) {
         if (gen % HISTORY_STEP == 0) {
             r.best_cost.push(parent_fit.cost);
@@ -216,11 +218,16 @@ CgpResult cgp_optimize(const Spec& spec, const Catalog& cat, const Circuit& seed
                 have_child = true;
             }
         }
+        since_gain = have_child && best_fit < parent_fit ? 0 : since_gain + 1;
         // Equal fitness also replaces the parent, which lets neutral drift happen
         if (have_child && best_fit <= parent_fit) {
             parent = best_child;
             parent_fit = best_fit;
             parent_active = parent.active();
+        }
+        // Stop when the cost has not got better for a long time
+        if (opt.stall > 0 && since_gain >= opt.stall) {
+            break;
         }
     }
     r.best_cost.push(parent_fit.cost);

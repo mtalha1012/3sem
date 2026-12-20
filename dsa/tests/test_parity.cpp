@@ -1,23 +1,34 @@
-#include "src/build.h"
 #include "src/catalog.h"
+#include "src/cgp.h"
+#include "src/cost.h"
+#include "src/improve.h"
 #include "src/minimize.h"
 #include "src/netlist.h"
 #include "src/place.h"
 #include "src/spec_io.h"
 #include "src/synth.h"
 #include "src/text.h"
+#include "src/wire.h"
 #include "tests/check.h"
 #include "tests/common.h"
 
 static const Catalog CAT = load_catalog(CHIPS);
+
+// Fixed amounts of work for the random searches, the same as in the Python export script
+static const int IMPROVE_STEPS = 40;
+static const int CGP_GENERATIONS = 2000;
+static const int RANDOM_SEED = 1;
 
 // One line of the expected results written by the Python export script
 struct Expected {
     std::string circuit;
     std::string method;
     int chips = 0;
+    int gates = 0;
     std::string chip_cost;
+    // Cost with wires and the number of crossings, dashes when there is no board
     std::string total;
+    std::string crossings;
     bool proven = false;
 };
 
@@ -30,9 +41,14 @@ static Vec<Expected> load_expected() {
             continue;
         }
         Vec<std::string> w = split_words(line);
-        rows.push(Expected{w[0], w[1], parse_int(w[2]), w[3], w[4], w[5] == "true"});
+        rows.push(Expected{w[0], w[1], parse_int(w[2]), parse_int(w[3]), w[4], w[5], w[6], w[7] == "true"});
     }
     return rows;
+}
+
+// True for the three ways to make a circuit without any search
+static bool is_fixed(const std::string& method) {
+    return method == "canonical" || method == "sop" || method == "formula";
 }
 
 // The circuit one method makes without any search
@@ -50,40 +66,69 @@ TEST(expected_file_covers_every_circuit) {
     // Three methods without search for each circuit, plus A star wherever Python found a circuit in time
     int fixed_rows = 0;
     int astar_rows = 0;
+    int random_rows = 0;
     for (const Expected& e : load_expected()) {
-        fixed_rows += e.method != "astar" ? 1 : 0;
-        astar_rows += e.method == "astar" ? 1 : 0;
+        if (is_fixed(e.method)) {
+            fixed_rows++;
+        } else if (e.method == "astar") {
+            astar_rows++;
+        } else {
+            random_rows++;
+        }
     }
     CHECK_EQ(fixed_rows, 30);
     CHECK(astar_rows >= 8);
+    CHECK(random_rows >= 30);
 }
 
-TEST(methods_without_search_match_python) {
-    int soft_mismatches = 0;
+TEST(routed_boards_match_python) {
     for (const Expected& e : load_expected()) {
-        if (e.method == "astar") {
+        if (!is_fixed(e.method)) {
             continue;
         }
         Spec s = load_spec(circuit_path(e.circuit));
         Circuit c = prune(fixed_circuit(e.method, s));
-        // Hard checks, the chips must be exactly the same
         CHECK_EQ(bill_chips(chip_bill(c.gates, CAT)), e.chips);
+        CHECK_EQ(c.gates.size(), e.gates);
         CHECK_EQ(fixed(chip_cost(c.gates, CAT), 2), e.chip_cost);
-        // Soft check, routing ties may differ, so a different full cost is only printed
         std::string total = "-";
+        std::string crossings = "-";
         try {
-            total = fixed(build_circuit(c, s, CAT).cost.total(), 2);
+            Placement p = place(c, s, CAT);
+            Wiring w = wire(c, s, p, CAT);
+            total = fixed(cost(p, w, CAT).total(), 2);
+            crossings = std::to_string(w.crossings);
         } catch (const BoardFullError&) {
             total = "-";
         }
-        if (total != e.total) {
-            soft_mismatches++;
-            std::cout << "  note " << e.circuit << " " << e.method << " full cost " << total << " in C++ and "
-                      << e.total << " in Python\n";
-        }
-        CHECK((total == "-") == (e.total == "-"));
+        CHECK_EQ(total, e.total);
+        CHECK_EQ(crossings, e.crossings);
     }
-    std::cout << "  " << soft_mismatches << " full cost differences\n";
+}
+
+TEST(random_searches_match_python) {
+    // Both versions draw the same random numbers, so the same amount of work gives the same answer
+    for (const Expected& e : load_expected()) {
+        if (is_fixed(e.method) || e.method == "astar") {
+            continue;
+        }
+        Spec s = load_spec(circuit_path(e.circuit));
+        Circuit c = prune(sop_circuit(s));
+        if (e.method == "cgp") {
+            CgpOptions o;
+            o.generations = CGP_GENERATIONS;
+            o.time_limit = 600;
+            o.rng_seed = RANDOM_SEED;
+            c = prune(cgp_optimize(s, CAT, c, o).best);
+        } else {
+            Placement p = place(c, s, CAT);
+            Placement better = improve(c, s, p, CAT, e.method, IMPROVE_STEPS, RANDOM_SEED).best;
+            CHECK_EQ(fixed(objective(c, s, better, CAT, "price"), 2), e.total);
+        }
+        CHECK_EQ(bill_chips(chip_bill(c.gates, CAT)), e.chips);
+        CHECK_EQ(c.gates.size(), e.gates);
+        CHECK_EQ(fixed(chip_cost(c.gates, CAT), 2), e.chip_cost);
+    }
 }
 
 TEST(astar_matches_python_where_python_proved_it) {

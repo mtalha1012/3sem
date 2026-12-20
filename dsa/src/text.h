@@ -40,3 +40,6 @@ std::string base_name(const std::string& path);
 
 // A number with a fixed count of decimals, like Python format
 std::string fixed(double x, int decimals);
+
+// A number with at most two decimals and no zeros at the end, so whole numbers stay short
+std::string short_number(double x);

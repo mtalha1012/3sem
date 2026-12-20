@@ -137,7 +137,7 @@ def test_server_answers_over_http():
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         with urllib.request.urlopen(base + "/") as page:
-            assert b"Breadboard Studio" in page.read()
+            assert b"BreadWeaver" in page.read()
         request = urllib.request.Request(base + "/api/solve?gates=sop", data=HALF_ADDER.encode("utf-8"),
                                          method="POST")
         with urllib.request.urlopen(request) as answer:

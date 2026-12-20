@@ -58,7 +58,7 @@ TEST(every_gate_gets_its_own_slot) {
 }
 
 TEST(slots_match_gate_kinds) {
-    Spec s = load_spec(circuit_path("kmap_2"));
+    Spec s = load_spec(circuit_path("dice"));
     Circuit c = sop_circuit(s);
     Placement p = place(c, s, CAT, false);
     for (int gi : p.slot_of.keys()) {
@@ -84,7 +84,7 @@ TEST(chips_do_not_overlap) {
     sort_vec(cols);
     CHECK_EQ(cols.size(), 6);
     for (int i = 1; i < cols.size(); i++) {
-        CHECK(cols[i] - cols[i - 1] >= 8);
+        CHECK(cols[i] - cols[i - 1] >= 9);
     }
     CHECK(cols[0] > s.n() && cols.back() + 6 < 63 - s.outputs.size() + 1);
 }
@@ -106,7 +106,7 @@ TEST(board_full_reports_error) {
 }
 
 TEST(capacity_shrinks_with_more_pins) {
-    CHECK_EQ(board_capacity(SPEC2), 7);
+    CHECK_EQ(board_capacity(SPEC2), 6);
     CHECK_EQ(board_capacity(load_spec(circuit_path("comparator_2bit"))), 6);
 }
 

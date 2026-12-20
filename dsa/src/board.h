@@ -10,11 +10,13 @@
 // Each column half is one strip of 5 connected holes
 // There are two power rails above row a and two below row j
 // We assume the top and bottom rails are joined at the board edge, so all plus holes are VCC and all minus holes are GND
+// The two rails next to the chips are minus and the two outer rails are plus, because most rail wires go to ground
+// The printed red and blue lines on a real board do not matter, we only need the right voltage on each rail
 
 const int COLUMNS = 63;
 
 // Row indexes from top to bottom, the same order as the Python row list
-enum Row { ROW_TP = 0, ROW_TM = 1, ROW_A = 2, ROW_E = 6, ROW_F = 7, ROW_J = 11, ROW_BP = 12, ROW_BM = 13 };
+enum Row { ROW_TP = 0, ROW_TM = 1, ROW_A = 2, ROW_E = 6, ROW_F = 7, ROW_J = 11, ROW_BM = 12, ROW_BP = 13 };
 const int ROW_COUNT = 14;
 
 // One hole, a row index and a column from 1 to 63
@@ -54,6 +56,9 @@ struct Hash<Strip> {
 // Strips for the two rails, column 0 marks a rail
 const Strip VCC_STRIP = {0, '+'};
 const Strip GND_STRIP = {0, '-'};
+
+// Place of a row when rows are sorted by their Python names, B plus, B minus, T plus, T minus, then a to j
+int row_rank(int row);
 
 // Height of a row, the centre gap counts as one extra step
 int row_y(int row);

@@ -2,14 +2,16 @@ from bbopt.board import LATTICE_INDEX, LATTICE_ROWS, ROW_Y, ROWS_IN_ORDER, hole_
 from bbopt.build import build_circuit
 from bbopt.catalog import load_catalog
 from bbopt.dsu import DSU
-from bbopt.minimize import formula_circuit, sop_circuit
+from bbopt.minimize import canonical_circuit, formula_circuit, sop_circuit
 from bbopt.model import Circuit, Gate, Spec
+from bbopt.netlist import prune
 from bbopt.optimize import solve
 from bbopt.place import place
-from bbopt.spec_io import load_spec
-from bbopt.wire import LONG_SQUEEZE, SHORT_WIRE, nets, route_between, wire, wire_length, wire_overlaps
+from bbopt.spec_io import load_spec, parse_spec
+from bbopt.verify import verify
+from bbopt.wire import LONG_SQUEEZE, SHORT_WIRE, nets, polish, route_between, wire, wire_length, wire_overlaps
 
-from .common import CHIPS, TEN, circuit_path
+from .common import CHIPS, FORMULA_FITS, KMAP_1, circuit_path
 
 CAT = load_catalog(CHIPS)
 
@@ -97,7 +99,7 @@ def test_every_chip_is_powered():
         assert any(strip_of(h) == strip_of(pin_hole(ch.col, 7)) for h in gnd)
 
 
-# Place a circuit from its formula, every one of the ten circuits fits this way
+# Place a circuit from its formula as written
 def formula_setup(name):
     s = load_spec(circuit_path(name))
     c = formula_circuit(s)
@@ -106,7 +108,7 @@ def formula_setup(name):
 
 def test_no_wire_touches_another_wire():
     # The 5 chip formula circuit of the 2 bit comparator is too crowded for this, its optimised build is checked in the studio
-    for name in [n for n in TEN if n != "comparator_2bit"]:
+    for name in [n for n in FORMULA_FITS if n != "comparator_2bit"]:
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
         assert w.unrouted == 0, name
@@ -114,7 +116,7 @@ def test_no_wire_touches_another_wire():
 
 
 def test_ground_wires_go_straight_to_the_inner_rail():
-    for name in TEN:
+    for name in FORMULA_FITS:
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
         for x in w.wires:
@@ -123,7 +125,7 @@ def test_ground_wires_go_straight_to_the_inner_rail():
 
 
 def test_no_wire_runs_along_the_body_of_a_chip():
-    for name in TEN:
+    for name in FORMULA_FITS:
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
         for x in w.wires:
@@ -195,7 +197,7 @@ def check_no_long_squeeze(name, w, chips):
 
 # A long wire may cross a gap between plugged holes but never run along it for more than five holes
 def test_no_wire_squeezes_long_between_plugged_holes():
-    for name in TEN:
+    for name in FORMULA_FITS:
         s, c, p = formula_setup(name)
         w = wire(c, s, p, CAT, route=True)
         check_no_long_squeeze(name, w, p.chips)
@@ -238,3 +240,16 @@ def test_diagonal_step_is_not_used_over_another_wire():
     blocked = {("c", 11), ("d", 10), ("c.5", 10), ("c.5", 11), ("c", 10.5), ("d", 10.5)}
     path = route_between([("c", 10)], [("d", 11)], blocked, {("c.5", 10.5): "B"}, False, ())
     assert path is None or ("c.5", 10.5) not in path
+
+
+# The last look at the wires may only shorten them, otherwise the build step would throw the whole result away
+def test_polish_never_makes_a_wire_longer():
+    for s in (load_spec(circuit_path("half_adder")), parse_spec(KMAP_1)):
+        name = s.name
+        c = prune(canonical_circuit(s))
+        p = place(c, s, CAT)
+        w = wire(c, s, p, CAT, route=True, seed=1)
+        looked = polish(c, s, p, CAT, w)
+        assert verify(s, p, looked, CAT)[0], name
+        for before, after in zip(w.wires, looked.wires):
+            assert wire_length(after) <= wire_length(before) + 1e-9, name
