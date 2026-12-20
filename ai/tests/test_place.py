@@ -35,7 +35,7 @@ def test_every_gate_gets_its_own_slot():
 
 
 def test_slots_match_gate_kinds():
-    s = load_spec(circuit_path("kmap_2"))
+    s = load_spec(circuit_path("dice"))
     c = sop_circuit(s)
     p = place(c, s, CAT, morph=False)
     for gi, (ci, _) in p.slot_of.items():

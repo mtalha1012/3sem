@@ -1,4 +1,4 @@
-// Pure logic for Breadboard Studio, no page access so node can test it
+// Pure logic for BreadWeaver, no page access so node can test it
 (function (root) {
   "use strict";
 
