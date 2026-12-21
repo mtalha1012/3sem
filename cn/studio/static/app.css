@@ -565,6 +565,14 @@ table.data { border-collapse: collapse; font-size: 12px; width: 100%; }
 .net.geo .node-base { stroke: var(--node-ring); stroke-width: 2; }
 .net.geo .node:hover .node-base, .net.geo.focus .node.pri .node-base { stroke: var(--geo-hl); stroke-width: 3; }
 .net.geo .label { stroke: var(--geo-label); font-size: 18px; stroke-width: 4px; }
+/* Light mode keeps the beige GEANT map with links shaded by bandwidth */
+:root:not([data-theme="dark"]) {
+  --sea: #e3edf6; --land: #f6f4ee; --land-member: #ece8dc; --land-line: #b9b4a4; --land-hover: #e2dccb;
+  --grat: rgba(90, 120, 150, 0.22); --geo-link: #26364d;
+}
+:root:not([data-theme="dark"]) .net .land, :root:not([data-theme="dark"]) .net .islet { stroke-width: 0.7; }
+:root:not([data-theme="dark"]) .net.geo .link { stroke: color-mix(in srgb, var(--link-hi) calc(var(--t, 0.5) * 100%), #9eacbf); opacity: 0.9; }
+:root:not([data-theme="dark"]) .net.geo .lk:hover .link, :root:not([data-theme="dark"]) .net.geo.focus .lk.hl .link { stroke: var(--geo-hl); opacity: 1; }
 
 /* The coordinate plane for the other networks */
 :root { --plane-a: #fbfcfe; --plane-b: #edf1f7; --frame: #aab4c3; --grid: rgba(70, 95, 130, 0.10); --grid-major: rgba(70, 95, 130, 0.2); --glow: #4f8cff; }
