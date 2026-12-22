@@ -1,6 +1,4 @@
-import importlib.util
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,12 +31,20 @@ def run(command):
         raise SystemExit(result.returncode)
 
 
-# Find uv on this computer, or install it in its own folder
+# True when the program is there and really runs
+def works(command):
+    try:
+        result = subprocess.run([*command, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
+# Use a uv that already works, or install one in its own folder
 def find_uv():
-    if shutil.which("uv"):
-        return ["uv"]
-    if importlib.util.find_spec("uv"):
-        return [sys.executable, "-m", "uv"]
+    for command in (["uv"], [sys.executable, "-m", "uv"]):
+        if works(command):
+            return command
     python = venv_python(UV_VENV)
     if not python.exists():
         run([sys.executable, "-m", "venv", UV_VENV])
