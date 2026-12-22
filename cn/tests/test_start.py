@@ -52,3 +52,17 @@ def test_failed_setup_is_tried_again(tmp_path, monkeypatch):
     except SystemExit:
         pass
     assert not start.is_ready()
+
+
+def test_broken_uv_is_skipped(tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr(start, "UV_VENV", tmp_path / "uv")
+    monkeypatch.setattr(start, "works", lambda command: False)
+    monkeypatch.setattr(start, "run", commands.append)
+    assert start.find_uv() == [start.venv_python(tmp_path / "uv"), "-m", "uv"]
+    assert len(commands) == 2
+
+
+def test_works_checks_that_the_command_runs():
+    assert start.works([start.sys.executable])
+    assert not start.works(["no such program here"])
