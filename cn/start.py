@@ -80,7 +80,7 @@ def has_good_python():
 def setup():
     if is_ready():
         return
-    print("First run, setting up the studio, this can take a few minutes", flush=True)
+    print("First run, setting up the studio, this can take about 10 minutes", flush=True)
     uv = find_uv()
     if not has_good_python():
         run([*uv, "venv", "--clear", "--python", PYTHON, VENV])
