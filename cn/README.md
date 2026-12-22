@@ -8,7 +8,17 @@ We add two solvers to [Virne](https://github.com/GeminiLight/virne), a benchmark
 
 `virne/` is a copy of Virne at commit `cbd19aa`, under its Apache-2.0 licence. `virne/CHANGES.md` lists every file we changed. All credit for Virne goes to its authors.
 
-## Install
+## Quick start
+
+You need Git, any Python 3.9 or newer, and internet for the first run. From the repo folder:
+
+```bash
+python cn/start.py     # on Mac and Linux use python3
+```
+
+The first run fetches Python 3.12 and installs everything in `cn/.venv`, which took about 8 minutes in our test and uses about 1 GB. It then opens VNE Studio at `http://127.0.0.1:8766/`. Later runs skip the setup, start in under a minute and work offline. The studio options below work here too, for example `python cn/start.py --port 8800`. Press Ctrl C to stop.
+
+## Install by hand
 
 Virne needs Python 3.12 or 3.13. Hydra, which Virne uses for its command line, does not start on Python 3.14.
 
