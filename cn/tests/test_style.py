@@ -15,6 +15,7 @@ GOOD_COMMENT = re.compile(r"[A-Z][A-Za-z0-9 ,]*")
 def our_files():
     files = sorted((CN_DIR / "tests").glob("*.py")) + sorted((CN_DIR / "experiments").glob("*.py"))
     files += sorted((CN_DIR / "studio").glob("*.py"))
+    files.append(CN_DIR / "start.py")
     extra = [
         CN_DIR / "virne" / "virne" / "solver" / "heuristic" / "csp_tabu.py",
         CN_DIR / "virne" / "tests" / "solver" / "test_csp_tabu.py",

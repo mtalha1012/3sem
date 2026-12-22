@@ -15,3 +15,5 @@ cn/results/
 Thumbs.db
 node_modules/
 .claude/
+# The uv helper that the CN start script makes
+cn/.uv/
