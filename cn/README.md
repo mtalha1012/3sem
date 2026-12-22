@@ -16,7 +16,7 @@ You need Git, any Python 3.9 or newer, and internet for the first run. From the 
 python cn/start.py     # on Mac and Linux use python3
 ```
 
-The first run fetches Python 3.12 and installs everything in `cn/.venv`, which can take a few minutes. It then opens VNE Studio at `http://127.0.0.1:8766/`. Later runs start straight away and work offline. The studio options below work here too, for example `python cn/start.py --port 8800`. Press Ctrl C to stop.
+The first run fetches Python 3.12 and installs everything in `cn/.venv`, which took about 8 minutes in our test and uses about 1 GB. It then opens VNE Studio at `http://127.0.0.1:8766/`. Later runs start straight away and work offline. The studio options below work here too, for example `python cn/start.py --port 8800`. Press Ctrl C to stop.
 
 ## Install by hand
 
