@@ -18,7 +18,7 @@ FAR = 10**6
 class CspSolver(Solver):
     # Search nodes allowed for one request, the time limit is only a safety net so results do not depend on the machine
     MAX_NODES = 2000
-    TIME_LIMIT = 10.0
+    TIME_LIMIT = 20.0
     # Shrink the domains of neighbours after each choice
     FORWARD_CHECK = True
 
@@ -201,7 +201,7 @@ class CspTabuSolver(CspSolver):
     SAMPLE = 12
     TENURE = 7
     # Safety net for the tabu search of one request, the step and sample counts are the real budget
-    TABU_TIME = 10.0
+    TABU_TIME = 20.0
 
     # A random relocate or swap move as a list of virtual node and new physical node pairs, or None
     def random_move(self, v_net, current, candidates):

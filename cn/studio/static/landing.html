@@ -231,7 +231,7 @@ const ALGOS = [
     note: "Never returns an answer worse than its CSP start. Slower than the rank heuristics (about 5 s per request in our runs) but gives the best revenue-to-cost." },
   { id: "csp_only", name: "CSP only", ours: true, short: "First feasible answer",
     intro: "The same constraint search as above, but it stops at the first valid embedding. It shows what the tabu stage adds.",
-    steps: ["Domains, MRV ordering and value ordering as in CSP + Tabu.", "Forward checking prunes the domains after each placement.", "Backtracks when a value fails, and also on a route failure, when every link fits alone but not all together.", "Search budget: 2,000 search nodes or 10 s per request. The first full placement that routes is returned."],
+    steps: ["Domains, MRV ordering and value ordering as in CSP + Tabu.", "Forward checking prunes the domains after each placement.", "Backtracks when a value fails, and also on a route failure, when every link fits alone but not all together.", "Search budget: 2,000 search nodes or 20 s per request. The first full placement that routes is returned."],
     note: "Cheaper to run, but its answers cost more, so its revenue-to-cost is lower than with tabu." },
   { id: "bt_only", name: "Backtracking only", ours: true, short: "Ablation without forward checking",
     intro: "Plain backtracking over the same placements, with no forward checking. It exists to show what forward checking buys.",
