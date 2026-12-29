@@ -1,6 +1,6 @@
-# Design: Breadboard Optimizer (DSA, AI) and Network Embedding (CN)
+# Requirements, design and tests: Breadboard Optimizer (DSA, AI) and Network Embedding (CN)
 
-Status: draft for team approval. Revised 5 Dec 2026.
+Sections 1 to 11 are the original design, revised 5 Dec 2026, with small corrections to match the finished CN project. Sections 12 to 15 were added on 29 Dec 2026, after the CN project was built. They describe the finished CN project.
 Deadlines: **AI 15 Dec 2026**, DSA and CN **23 Dec 2026**.
 Team: Muhammad Talha (lead), Usama Gulzar, Abdul Rafay
 
@@ -37,7 +37,7 @@ Items marked *(call)* are proposals the team can overrule.
 6. Three submission zips, each tested on a machine other than the author's.
 
 ### Out of scope
-Web app, web server, ant colony optimisation, training neural networks, rack and cabling layout, sequential circuits, signal delay, more than one breadboard.
+Web app, web server (changed later: all three projects got a demo page that runs on the user's own computer), ant colony optimisation, training neural networks, rack and cabling layout, sequential circuits, signal delay, more than one breadboard.
 
 ### Failure even if the code works
 - A team member cannot explain the code in a viva.
@@ -59,7 +59,10 @@ Project/
 ├── ai/             Python optimizer, with its own data and tests
 ├── cn/
 │   ├── virne/      modified copy of Virne
-│   └── experiments/
+│   ├── experiments/
+│   ├── studio/     VNE Studio, the demo page
+│   ├── results/    saved experiment results
+│   └── tests/
 ├── scripts/        builds one zip per folder
 └── docs/
 ```
@@ -147,7 +150,7 @@ Base paper: Wang et al., *Virne: A Comprehensive Benchmark for RL-based Network 
 
 **How it plugs in:** a new solver class registered with `SolverRegistry.register(...)` that implements `solve(instance)` and returns a `Solution`. It lives inside our copy of Virne, next to the built-in heuristics.
 
-**Comparison:** Virne's `nrm_rank`, `grc_rank` and `rw_rank`, with the same settings and 5 seeds, on its default 100-node network and on GEANT if the file ships with the repo. Metrics: acceptance rate, revenue-to-cost and solve time.
+**Comparison:** Virne's `nrm_rank`, `grc_rank`, `rw_rank` and its tabu search `ts_meta`, with the same settings and 5 seeds, on its default 100-node network and on GEANT if the file ships with the repo. Metrics: acceptance rate, revenue-to-cost and solve time.
 
 **Licence:** keep Virne's LICENSE file, mark the files we changed, and credit the authors.
 
@@ -199,3 +202,89 @@ Also confirm the dates of final exams, and whether the AI deadline on 15 Dec inc
 ## 11. Left to the builder
 
 Internal data layouts, A* heuristics (admissible wherever we claim the best answer), search parameters, the two lab problems, and file names within each folder.
+
+## 12. CN functional requirements
+
+What the system does.
+
+| ID | The system shall |
+|---|---|
+| FR1 | Load a physical network, Waxman with 100 nodes or GEANT with 40 nodes |
+| FR2 | Generate a random virtual network request from a seed |
+| FR3 | Accept a request typed by hand, and refuse an invalid one with a clear message |
+| FR4 | Solve a request with any of seven solvers, and compare two answers side by side |
+| FR5 | Show the placement, paths, cost, revenue, revenue to cost ratio and solve time |
+| FR6 | Deploy an accepted answer on the network, and release it later |
+| FR7 | Show how our own solvers found an answer, step by step |
+| FR8 | Run a live simulation with one or two solvers and show its charts |
+| FR9 | Show the saved experiment charts and table |
+| FR10 | Run all experiments from one command, and resume them after an interruption |
+
+## 13. CN non-functional requirements
+
+How well the system does it.
+
+| ID | Type | Requirement |
+|---|---|---|
+| NFR1 | Performance | The placement search and the tabu search each stop after about 20 seconds per request |
+| NFR2 | Reliability | Solving a request never changes the physical network |
+| NFR3 | Repeatability | The same seed gives the same request, and the same answer unless a time limit is reached |
+| NFR4 | Security | The server listens only on the user's own computer, and serves only its page and result files |
+| NFR5 | Usability | One command sets up and starts the studio |
+| NFR6 | Portability | The launcher supports Windows, Mac and Linux |
+| NFR7 | Availability | The studio works offline after the first setup |
+| NFR8 | Maintainability | Our code follows the comment rules in `CLAUDE.md` |
+
+## 14. CN automated tests
+
+There are 72 automated tests. All of them passed on Windows with Python 3.12 on 29 Dec 2026.
+
+| File | Tests | Type | Covers |
+|---|---|---|---|
+| `cn/virne/tests/solver/test_csp_tabu.py` | 17 | Unit | Our three solvers and their search trace |
+| `cn/tests/test_studio.py` | 25 | Integration | The studio API, server and simulation |
+| `cn/tests/test_manual.py` | 14 | Unit | Checks on requests typed by hand |
+| `cn/tests/test_start.py` | 7 | Unit | The launcher |
+| `cn/tests/test_run_resume.py` | 5 | Unit | Resuming experiments |
+| `cn/tests/test_style.py` | 4 | Static check | Code style |
+
+The main test cases, each linked to its requirement:
+
+| ID | Requirement | Test | Expected result | Status |
+|---|---|---|---|---|
+| TC1 | FR1 | `test_waxman_network_has_positions_and_capacities` | 100 nodes with all resources free | Pass |
+| TC2 | FR1 | `test_geant_uses_its_coordinates` | 40 nodes and 61 links in the right places | Pass |
+| TC3 | FR2, NFR3 | `test_request_is_the_same_for_the_same_seed` | Two requests with the same seed are equal | Pass |
+| TC4 | FR3 | `test_good_request_is_read` | A valid typed request is read correctly | Pass |
+| TC5 | FR3 | `test_bad_request_is_refused` | Twelve different mistakes are all refused | Pass |
+| TC6 | FR4, FR5, NFR2 | `test_solve_result_shape_and_network_unchanged` | All seven solvers give a complete answer, and the network does not change | Pass |
+| TC7 | FR4 | `test_solve_needs_a_request` | Solving without a request gives an error | Pass |
+| TC8 | FR6 | `test_deploy_uses_resources_and_release_gives_them_back` | Deploy uses the CPU asked for, and release returns everything | Pass |
+| TC9 | FR7 | `test_trace_does_not_change_the_result` | Recording the search gives the same answer | Pass |
+| TC10 | FR8 | `test_simulation_runs_in_the_background` | Two solvers each finish 10 requests | Pass |
+| TC11 | FR9 | `test_results_empty_and_full` | Results load, and an empty folder gives no error | Pass |
+| TC12 | FR10 | `test_finished_tasks_are_skipped` | Finished runs are not repeated | Pass |
+| TC13 | NFR3 | `test_same_seed_same_result` | The tabu solver gives the same answer twice | Pass |
+| TC14 | NFR4 | `test_static_files_stay_in_their_folder` | A file outside the page folder is not served | Pass |
+| TC15 | NFR5 | `test_setup_runs_once` | A second start does not install again | Pass |
+| TC16 | NFR8 | `test_comment_rules` | Every comment follows the rules | Pass |
+
+## 15. CN manual tests and gaps
+
+These need a person at the page. Fill in the result after running each one.
+
+| ID | Requirement | Steps | Expected result | Status |
+|---|---|---|---|---|
+| MT1 | NFR5 | Run `python cn/start.py` on a computer without the project set up | The studio opens in the browser | Not recorded |
+| MT2 | FR4, FR5 | Make a request, pick two solvers and solve | Both answers appear, and the chosen one is drawn on the map | Not recorded |
+| MT3 | FR6 | Deploy the answer, then release it | The map and totals change, then go back | Not recorded |
+| MT4 | FR7 | Open the search view and step through it | Each step is explained and shown on the map | Not recorded |
+| MT5 | FR8 | Start a simulation with two solvers | Both charts grow while it runs | Not recorded |
+| MT6 | NFR7 | Turn off the internet and start the studio again | The studio still works | Not recorded |
+| MT7 | NFR6 | Repeat MT1 on Mac and Linux | The studio opens in the browser | Not recorded |
+
+Known gaps:
+
+- No automated test covers the page in the browser, the chart script or the map builder.
+- No automated test covers the time limits in NFR1.
+- The saved results in `cn/results/final` were made with a time limit of 10 seconds, before it was raised to 20.

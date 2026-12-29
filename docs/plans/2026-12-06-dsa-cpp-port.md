@@ -6,7 +6,7 @@
 
 **Tech stack:** C++17, CMake 3.20 or newer, g++ 14.2 on the laptop, MSVC and g++ in CI. There are no third-party libraries and no STL containers.
 
-**Spec:** `docs/design/2026-11-16-design.md`, sections 5 and 6.
+**Spec:** `docs/SRS.md`, sections 5 and 6.
 **Reference code:** `ai/bbopt/`, frozen at the AI submission. Read the Python module before porting it. This plan only lists what changes in C++.
 
 ## Start date *(call)*

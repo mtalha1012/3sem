@@ -10,7 +10,7 @@ You are joining a 3-person student team at NUST (BSCS, semester 3) as the coding
 
 ### Read these first, in this order
 1. `CLAUDE.md`: code style and the strict comment rules. Follow them in every file you write.
-2. `docs/design/2026-11-16-design.md`: the approved design.
+2. `docs/SRS.md`: the approved design.
 3. `docs/plans/2026-12-05-ai-python-optimizer.md`: the build plan for the AI project, with tasks, interfaces and tests.
 
 Don't reopen decisions those files record. If something in them is wrong or impossible, stop and tell Talha.
@@ -65,7 +65,7 @@ Usama and Abdul choose between B and C. You work on Talha's tasks unless he says
 - The git repo exists, with remote `origin` = github.com/mtalha1012/3sem, branch `main`, and **no commits yet**.
 - These files exist but are uncommitted:
   - `CLAUDE.md`
-  - `docs/design/2026-11-16-design.md`
+  - `docs/SRS.md`
   - `docs/plans/2026-12-05-ai-python-optimizer.md`
   - this file
 - Empty leftover folders `core/` and `problems/` can be deleted; the new layout doesn't use them.

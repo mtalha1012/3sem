@@ -2,7 +2,7 @@
 
 Three course projects in one repo. Read these before writing any code.
 
-- Design: `docs/design/2026-11-16-design.md`
+- Requirements, design and tests: `docs/SRS.md`
 - Build plan for the AI project: `docs/plans/2026-12-05-ai-python-optimizer.md`
 - Handoff with full context: `docs/HANDOFF.md`
 
