@@ -54,7 +54,7 @@ Each person ports the stages they own in the design (section 8). B and C are Usa
 
 **Milestone Sat 12 Dec:** `bbopt solve --gates sop` builds and verifies all 10 circuits. If it does not, the team decides that day whether to drop CGP from the C++ version or to work extra hours over 16 to 21 Dec. Don't let it slide.
 
-C also builds the Virne solver over the same days (see `2026-12-06-cn-virne-solver.md`), so C's DSA tasks are the smallest: wire, improvement and guide.
+C also builds the Virne solver over the same days, so C's DSA tasks are the smallest: wire, improvement and guide.
 
 ## Review focus
 

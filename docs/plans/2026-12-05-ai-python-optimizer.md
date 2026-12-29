@@ -10,7 +10,7 @@
 
 **Spec:** `docs/design/2026-11-16-design.md`
 
-**Later plans:** the C++ port (DSA) is in `docs/plans/2026-12-06-dsa-cpp-port.md`. The Virne solver (CN) is in `docs/plans/2026-12-06-cn-virne-solver.md`.
+**Later plans:** the C++ port (DSA) is in `docs/plans/2026-12-06-dsa-cpp-port.md`.
 
 ## Global Constraints
 
