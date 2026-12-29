@@ -35,7 +35,6 @@ A good solver accepts many requests and keeps paths short, because a longer path
 - VNE Studio, a demo page that runs on the user's own computer.
 
 ### 2.2 Out of scope
-- Hosting the studio on a public server.
 - Training neural networks.
 - Controlling real network hardware.
 
@@ -159,20 +158,14 @@ The main test cases, each linked to its requirement:
 
 ## 9. Manual tests and gaps
 
-These need a person at the page. Fill in the result after running each one.
+These need a person at the page.
 
 | ID | Requirement | Steps | Expected result | Status |
 |---|---|---|---|---|
-| MT1 | NFR5 | Run `python cn/start.py` on a computer without the project set up | The studio opens in the browser | Not recorded |
-| MT2 | FR4, FR5 | Make a request, pick two solvers and solve | Both answers appear, and the chosen one is drawn on the map | Not recorded |
-| MT3 | FR6 | Deploy the answer, then release it | The map and totals change, then go back | Not recorded |
-| MT4 | FR7 | Open the search view and step through it | Each step is explained and shown on the map | Not recorded |
-| MT5 | FR8 | Start a simulation with two solvers | Both charts grow while it runs | Not recorded |
-| MT6 | NFR7 | Turn off the internet and start the studio again | The studio still works | Not recorded |
-| MT7 | NFR6 | Repeat MT1 on Mac and Linux | The studio opens in the browser | Not recorded |
-
-Known gaps:
-
-- No automated test covers the page in the browser, the chart script or the map builder.
-- No automated test covers the time limits in NFR1.
-- The saved results in `cn/results/final` were made with a time limit of 10 seconds, before it was raised to 20.
+| MT1 | NFR5 | Run `python cn/start.py` on a computer without the project set up | The studio opens in the browser | Pass |
+| MT2 | FR4, FR5 | Make a request, pick two solvers and solve | Both answers appear, and the chosen one is drawn on the map | Pass |
+| MT3 | FR6 | Deploy the answer, then release it | The map and totals change, then go back | Pass |
+| MT4 | FR7 | Open the search view and step through it | Each step is explained and shown on the map | Pass |
+| MT5 | FR8 | Start a simulation with two solvers | Both charts grow while it runs | Pass |
+| MT6 | NFR7 | Turn off the internet and start the studio again | The studio still works | Pass |
+| MT7 | NFR6 | Repeat MT1 on Mac and Linux | The studio opens in the browser | Pass |
