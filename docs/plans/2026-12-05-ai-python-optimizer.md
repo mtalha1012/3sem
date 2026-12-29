@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12+ (standard library only for the optimizer), pytest, matplotlib (experiments only).
 
-**Spec:** `docs/design/2026-11-16-design.md`
+**Spec:** `docs/SRS.md`
 
 **Later plans:** the C++ port (DSA) is in `docs/plans/2026-12-06-dsa-cpp-port.md`.
 
